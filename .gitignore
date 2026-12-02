@@ -222,8 +222,16 @@ __marimo__/
 # Path personal del modelo kraken
 /folio2doc/config/config.json
 
-# Imágenes resultados de pruebas
+# Archivos temporales y documentos generados
+/folio2doc/temporales/
 /folio2doc/resultados/
 
-# Pruebas de confianza de Kraken
-/folio2doc/diagnostico_confianza.py
+# Caché de Python
+__pycache__/
+*.pyc
+
+# Modelos y archivos pesados
+*.safetensors
+
+# Archivos generados por Folio2Doc
+/folio2doc/resultados/

@@ -1,0 +1,209 @@
+[
+  {
+    "bbox_2d": [
+      86,
+      32,
+      784,
+      87
+    ],
+    "transcription": "APUNTES EXAMEN PRÁCTICAS SISTEMAS EMPOTRADOS 11/11/26"
+  },
+  {
+    "bbox_2d": [
+      85,
+      101,
+      319,
+      145
+    ],
+    "transcription": "COMANDOS TERMINAL"
+  },
+  {
+    "bbox_2d": [
+      81,
+      128,
+      792,
+      194
+    ],
+    "transcription": "as/gas: traduce código ensamblador a código objeto; as código.o -o código.o"
+  },
+  {
+    "bbox_2d": [
+      82,
+      168,
+      756,
+      230
+    ],
+    "transcription": "asigna: traduce código hexadecimal\nwc: cuenta líneas, palabras y caracteres de un archivo; wc -e archivo.txt"
+  },
+  {
+    "bbox_2d": [
+      70,
+      220,
+      891,
+      288
+    ],
+    "transcription": "objcopy: copia y traduce archivos objeto permitiendo cambiar su formato; objcopy -O binary programa elf programa bin"
+  },
+  {
+    "bbox_2d": [
+      62,
+      282,
+      777,
+      325
+    ],
+    "transcription": "objdump: muestra información detallada sobre archivos objeto; objdump -d programa."
+  },
+  {
+    "bbox_2d": [
+      61,
+      323,
+      846,
+      385
+    ],
+    "transcription": "readelf: muestra información sobre estructura de archivos ELF; readelf -h programa.o muestra pa"
+  },
+  {
+    "bbox_2d": [
+      89,
+      378,
+      798,
+      424
+    ],
+    "transcription": "readelf -S programa: muestra las secciones abecea"
+  },
+  {
+    "bbox_2d": [
+      86,
+      409,
+      524,
+      449
+    ],
+    "transcription": "11 - 5 11 : muestra es variables"
+  },
+  {
+    "bbox_2d": [
+      64,
+      458,
+      898,
+      519
+    ],
+    "transcription": "nms: esta los símbolos (funciones y variables) de un código objeto binario."
+  },
+  {
+    "bbox_2d": [
+      57,
+      512,
+      891,
+      560
+    ],
+    "transcription": "grep: busca palabras de texto o expresiones regulares dentro de archivos; grep \"error\" a.txt"
+  },
+  {
+    "bbox_2d": [
+      51,
+      555,
+      761,
+      604
+    ],
+    "transcription": "file: examina el contenido real de un archivo para determinar su tipo exacto."
+  },
+  {
+    "bbox_2d": [
+      59,
+      622,
+      251,
+      676
+    ],
+    "transcription": "ARCHIVOS . ELF"
+  },
+  {
+    "bbox_2d": [
+      66,
+      672,
+      363,
+      723
+    ],
+    "transcription": "Secciones de un programa:"
+  },
+  {
+    "bbox_2d": [
+      58,
+      711,
+      559,
+      761
+    ],
+    "transcription": "- bss: almacenar datos globales sin inicializar."
+  },
+  {
+    "bbox_2d": [
+      51,
+      752,
+      511,
+      795
+    ],
+    "transcription": "- data: almacena datos globales inicializados"
+  },
+  {
+    "bbox_2d": [
+      44,
+      786,
+      745,
+      847
+    ],
+    "transcription": "- radata: almacena datos constantes y de sobrecarga, así como strings\n- noinit: almacena strings"
+  },
+  {
+    "bbox_2d": [
+      41,
+      824,
+      861,
+      886
+    ],
+    "transcription": "noinit: almacenar variables que requieren que tras un reinicio no se borren ni se reseteen."
+  },
+  {
+    "bbox_2d": [
+      41,
+      890,
+      493,
+      959
+    ],
+    "transcription": "- Text: almacena el código del programa"
+  },
+  {
+    "bbox_2d": [
+      52,
+      947,
+      900,
+      1034
+    ],
+    "transcription": "Pila (stack): memoria asignada de forma estática. Almacena variables locales de las funciones, parámetros de las funciones"
+  },
+  {
+    "bbox_2d": [
+      45,
+      989,
+      515,
+      1055
+    ],
+    "transcription": "de las funciones, parámetros de las funciones"
+  },
+  {
+    "bbox_2d": [
+      45,
+      1052,
+      645,
+      1111
+    ],
+    "transcription": "Montículo (heap): memoria asignada de forma dinámica."
+  },
+  {
+    "bbox_2d": [
+      46,
+      1122,
+      890,
+      1209
+    ],
+    "transcription": "'Al hacer: nm programa.o | grep variable; se muestra el desplazamiento de la variable dentro de su sección.'"
+  }
+]
