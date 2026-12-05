@@ -1,21 +1,23 @@
 # OpenCV localiza las líneas de texto y Qwen transcribe cada recorte.
-# Uso: python qwen_lineas.py imagen.png
+# Uso: python -m folio2doc.reconocimiento.salida_qwen imagen.png
 # Requiere OpenCV (pip install opencv-python)
+# También se importa desde la interfaz (folio2doc/interfaz): por eso el script va dentro de main().
 
 import argparse
 import json
 import os
 from pathlib import Path
 
-# Qwen tiene que estar ya descargado
-os.environ["HF_HUB_OFFLINE"] = "1"
-
 import cv2
 import numpy as np
-import torch
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-from transformers import (AutoProcessor, BitsAndBytesConfig,
-                          Qwen2_5_VLForConditionalGeneration)
+
+try:
+    import torch
+    from transformers import (AutoProcessor, BitsAndBytesConfig,
+                              Qwen2_5_VLForConditionalGeneration)
+except ImportError:  # permite usar detectar_lineas sin Qwen instalado (modo --mock de la interfaz)
+    torch = None
 
 
 def detectar_lineas(imagen):
@@ -116,49 +118,71 @@ def dibujar_cajas(imagen, datos):
     return resultado
 
 
-ap = argparse.ArgumentParser()
-ap.add_argument("entrada", help="ruta de la imagen a transcribir")
-a = ap.parse_args()
-nombre = Path(a.entrada).stem
+def cargar_modelo(modelo_id="Qwen/Qwen2.5-VL-3B-Instruct", dtype="auto"):
+    """Carga Qwen en 4 bits. dtype="auto" usa bfloat16 en GPUs nuevas (3050) y float16 en la T4 de Colab."""
+    if dtype == "auto":
+        dtype = "bf16" if torch.cuda.get_device_capability(0)[0] >= 8 else "fp16"
+    precision = torch.bfloat16 if dtype == "bf16" else torch.float16
 
-imagen = ImageOps.exif_transpose(Image.open(a.entrada)).convert("RGB")
+    config_4bit = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=precision,
+        bnb_4bit_use_double_quant=True,
+    )
+    model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
+        modelo_id,
+        quantization_config=config_4bit,
+        dtype=precision,
+        device_map={"": 0},
+    )
+    processor = AutoProcessor.from_pretrained(
+        modelo_id,
+        size={"shortest_edge": 256 * 28 * 28, "longest_edge": 1280 * 28 * 28},
+    )
+    return model, processor
 
-# 1. detección de líneas
-cajas = detectar_lineas(imagen)
-print(f"{len(cajas)} líneas detectadas")
 
-# 2. carga de Qwen en 4 bits (una sola vez)
-modelo_id = "Qwen/Qwen2.5-VL-3B-Instruct"
-config_4bit = BitsAndBytesConfig(
-    load_in_4bit=True,
-    bnb_4bit_quant_type="nf4",
-    bnb_4bit_compute_dtype=torch.bfloat16,
-    bnb_4bit_use_double_quant=True,
-)
-model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-    modelo_id,
-    quantization_config=config_4bit,
-    dtype=torch.bfloat16,
-    device_map={"": 0},
-)
-processor = AutoProcessor.from_pretrained(
-    modelo_id,
-    size={"shortest_edge": 256 * 28 * 28, "longest_edge": 1280 * 28 * 28},
-)
-
-# 3. transcripción línea a línea
-datos = []
-for x1, y1, x2, y2 in cajas:
-    margen = 6  # evita cortar rabitos y tildes
-    caja = [max(0, x1 - margen), max(0, y1 - margen),
+def ampliar_caja(caja, imagen, margen=6):
+    """Añade un margen a la caja para no cortar rabitos y tildes."""
+    x1, y1, x2, y2 = caja
+    return [max(0, x1 - margen), max(0, y1 - margen),
             min(imagen.width, x2 + margen), min(imagen.height, y2 + margen)]
-    texto = transcribir(imagen.crop(caja), model, processor)
-    datos.append({"bbox_2d": caja, "transcription": texto})
-    print(texto)
 
-# 4. guardado
-with open(f"{nombre}.json", "w", encoding="utf-8") as f:
-    json.dump(datos, f, ensure_ascii=False, indent=2)
-dibujar_cajas(imagen, datos).save(f"{nombre}_cajas.png")
-print(f"Guardado en {nombre}.json y {nombre}_cajas.png")
-print(f"Pico de VRAM (PyTorch): {torch.cuda.max_memory_allocated() / 1024**3:.1f} GiB")
+
+def main():
+    # Qwen tiene que estar ya descargado
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("entrada", help="ruta de la imagen a transcribir")
+    a = ap.parse_args()
+    nombre = Path(a.entrada).stem
+
+    imagen = ImageOps.exif_transpose(Image.open(a.entrada)).convert("RGB")
+
+    # 1. detección de líneas
+    cajas = detectar_lineas(imagen)
+    print(f"{len(cajas)} líneas detectadas")
+
+    # 2. carga de Qwen en 4 bits (una sola vez)
+    model, processor = cargar_modelo()
+
+    # 3. transcripción línea a línea
+    datos = []
+    for caja in cajas:
+        caja = ampliar_caja(caja, imagen)
+        texto = transcribir(imagen.crop(caja), model, processor)
+        datos.append({"bbox_2d": caja, "transcription": texto})
+        print(texto)
+
+    # 4. guardado
+    with open(f"{nombre}.json", "w", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False, indent=2)
+    dibujar_cajas(imagen, datos).save(f"{nombre}_cajas.png")
+    print(f"Guardado en {nombre}.json y {nombre}_cajas.png")
+    print(f"Pico de VRAM (PyTorch): {torch.cuda.max_memory_allocated() / 1024**3:.1f} GiB")
+
+
+if __name__ == "__main__":
+    main()

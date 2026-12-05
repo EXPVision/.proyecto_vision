@@ -3,12 +3,14 @@
 from pathlib import Path
 
 from folio2doc.documento.formatos_salida.exportar_html import exportar_html
+from folio2doc.documento.formatos_salida.exportar_odt import exportar_odt
 
 
 # Relaciona cada formato con su función exportadora.
-# Añadiremos PDF, DOCX, ODT y LaTeX cuando estén implementados.
+# Añadiremos PDF, DOCX y LaTeX cuando estén implementados.
 EXPORTADORES = {
     "html": exportar_html,
+    "odt": exportar_odt,
 }
 
 
