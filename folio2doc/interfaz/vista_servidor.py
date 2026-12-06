@@ -99,10 +99,12 @@ class ManejadorVistaPrevia(BaseHTTPRequestHandler):
                 if extension == ".html":
                     tipo = "text/html; charset=utf-8"
                     nombre = None
-                elif extension == ".pdf":
-                    tipo = "application/pdf"
+                elif extension == ".odt":
+                    tipo = "application/vnd.oasis.opendocument.text"
                 elif extension == ".docx":
                     tipo = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                elif extension == ".pdf":
+                    tipo = "application/pdf"
 
                 self.responder(contenido, tipo, nombre=nombre)
 

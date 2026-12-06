@@ -4,11 +4,13 @@ from pathlib import Path
 
 from folio2doc.documento.formatos_salida.exportar_html import exportar_html
 from folio2doc.documento.formatos_salida.exportar_odt import exportar_odt
+from folio2doc.documento.formatos_salida.exportar_docx import exportar_docx
 
 # Se relaciona cada formato con su función exportadora.
 EXPORTADORES = {
     "html": exportar_html,
-    "odt": exportar_odt
+    "odt": exportar_odt,
+    "docx": exportar_docx
 }
 
 
