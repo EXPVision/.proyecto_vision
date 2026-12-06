@@ -1,9 +1,10 @@
 """ Genera un documento HTML a partir del contenido preparado por reconstruccion.py."""
+
 from html import escape
 from pathlib import Path
 
 
-def exportar_html(documento, ruta_salida):
+def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
     """
     Genera un archivo HTML con el texto y el estilo del documento.
     Recibe:
@@ -119,6 +120,7 @@ def exportar_html(documento, ruta_salida):
     .subtitulo {{
         font-size: 1.08em;
         font-weight: bold;
+        text-decoration: underline;
         margin: 1.1em 0 0.5em;
     }}
 

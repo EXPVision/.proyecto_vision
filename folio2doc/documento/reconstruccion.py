@@ -3,6 +3,7 @@
 import json
 import math
 from pathlib import Path
+from PIL.Image import Image
 
 from folio2doc.documento.analizar_estructura import analizar_estructura
 
@@ -23,7 +24,7 @@ ESTILO_PREDETERMINADO = {
 }
 
 
-def cargar_lineas(ruta_json, ancho, alto):
+def cargar_lineas(ruta_json: str | Path, ancho: int, alto: int) -> list[dict]:
     """Lee el JSON y comprueba que las transcripciones y coordenadas sean válidas."""
 
     if ancho <= 0 or alto <= 0:
@@ -43,9 +44,14 @@ def cargar_lineas(ruta_json, ancho, alto):
         caja = dato.get("bbox_2d")
         texto = dato.get("transcription", dato.get("text_content"))
 
-        # Se comprueba que la caja contenga cuatro coordenadas numéricas.
-        if not isinstance(caja, list) or len(caja) != 4 or any(type(v) not in (int, float) or not math.isfinite(v) for v in caja):
+        # Se comprueba que la caja contenga cuatro coordenadas.
+        if not isinstance(caja, list) or len(caja) != 4:
             raise ValueError(f"Línea {i}: bbox_2d no válida.")
+
+        # Se comprueba que cada coordenada sea numérica y finita.
+        for valor in caja:
+            if type(valor) not in (int, float) or not math.isfinite(valor):
+                raise ValueError(f"Línea {i}: bbox_2d no válida.")
 
         if not isinstance(texto, str):
             raise ValueError(f"Línea {i}: falta la transcripción.")
@@ -68,7 +74,9 @@ def cargar_lineas(ruta_json, ancho, alto):
     return lineas
 
 
-def construir_documento(ruta_json, ancho, alto, tamano="A4", orientacion="vertical", imagen=None):
+def construir_documento(ruta_json: str | Path, ancho: int, alto: int,
+                        tamano: str = "A4", orientacion: str = "vertical",
+                        imagen: Image | None = None) -> dict:
     """Prepara las líneas reconocidas y la configuración común del documento."""
 
     if tamano not in TAMANOS_FOLIO:
@@ -102,7 +110,7 @@ def construir_documento(ruta_json, ancho, alto, tamano="A4", orientacion="vertic
     # Se propone la estructura del documento sin modificar las líneas originales.
     bloques = analizar_estructura(lineas, imagen)
 
-    return {
+    documento = {
         "pagina": {
             "ancho_px": ancho,
             "alto_px": alto,
@@ -115,3 +123,6 @@ def construir_documento(ruta_json, ancho, alto, tamano="A4", orientacion="vertic
         "lineas": lineas,
         "bloques": bloques
     }
+
+    return documento
+
