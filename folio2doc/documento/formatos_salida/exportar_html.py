@@ -28,17 +28,32 @@ def exportar_html(documento, ruta_salida):
     # escape() evita que el texto reconocido se interprete como código HTML.
     elementos = []
 
+    
+    # Se representa cada bloque según su tipo.
     for bloque in documento["bloques"]:
         texto = escape(bloque["texto"])
         tipo = bloque["tipo"]
-        separacion = " separacion" if bloque["separacion_antes"] else ""
+
+        separacion = ""
+
+        if bloque["separacion_antes"]:
+            separacion = " separacion"
 
         if tipo == "titulo":
-            elementos.append(f'<h2 class="titulo{separacion}">{texto}</h2>')
+            elementos.append(f'<h1 class="titulo{separacion}">{texto}</h1>')
+
+        elif tipo == "subtitulo":
+            elementos.append(f'<h2 class="subtitulo{separacion}">{texto}</h2>')
+
+        elif tipo == "fecha":
+            elementos.append(f'<div class="fecha">{texto}</div>')
+
         elif tipo == "lista":
             elementos.append(f'<div class="lista{separacion}">{texto}</div>')
+
         else:
             elementos.append(f'<div class="texto{separacion}">{texto}</div>')
+
 
     # Se unen los bloques para formar el contenido de la página.
     contenido = "\n".join(elementos)
@@ -79,7 +94,7 @@ def exportar_html(documento, ruta_salida):
         padding: {margen_mm}mm;
         background: white;
         box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
-        font-family: "{fuente}", sans-serif;
+        font-family: "{fuente}", serif;
         font-size: {tamano_pt}pt;
         line-height: {interlineado};
         color: #111;
@@ -91,22 +106,39 @@ def exportar_html(documento, ruta_salida):
         overflow-wrap: anywhere;
     }}
 
-    /* Se diferencian los títulos del texto normal. */
+
+    /* Título principal: destacado y separado del contenido. */
     .titulo {{
-        font-size: 1.2em;
+        font-size: 1.25em;
         font-weight: bold;
-        margin: 0 0 0.4em;
-        overflow-wrap: anywhere;
+        line-height: 1.25;
+        margin: 0 0 1.2em;
     }}
 
-    /* Se aplica una sangría a las listas. */
+    /* Subtítulos: espacio arriba y debajo. */
+    .subtitulo {{
+        font-size: 1.08em;
+        font-weight: bold;
+        margin: 1.1em 0 0.5em;
+    }}
+
+    /* Fecha independiente, alineada a la derecha. */
+    .fecha {{
+        font-size: 0.9em;
+        font-weight: normal;
+        text-align: right;
+        margin: 0 0 0.3em;
+    }}
+
+    /* Separaciones adicionales entre textos o listas. */
+    .texto.separacion,
+    .lista.separacion {{
+        margin-top: 0.8em;
+    }}
+
+    /* Sangría uniforme para listas. */
     .lista {{
         margin-left: 1em;
-    }}
-
-    /* Se mantiene el espacio entre bloques detectado por el analizador. */
-    .separacion {{
-        margin-top: 0.8em;
     }}
 
     /* Al imprimir, desaparecen el fondo gris y la sombra. */

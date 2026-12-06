@@ -16,7 +16,7 @@ TAMANOS_FOLIO = {
 
 # Estilo predeterminado para todos los formatos de salida.
 ESTILO_PREDETERMINADO = {
-    "fuente": "Arial",
+    "fuente": "Times New Roman",
     "tamano_pt": 12,
     "interlineado": 1.15,
     "margen_mm": 20
@@ -68,7 +68,7 @@ def cargar_lineas(ruta_json, ancho, alto):
     return lineas
 
 
-def construir_documento(ruta_json, ancho, alto, tamano="A4", orientacion="vertical"):
+def construir_documento(ruta_json, ancho, alto, tamano="A4", orientacion="vertical", imagen=None):
     """Prepara las líneas reconocidas y la configuración común del documento."""
 
     if tamano not in TAMANOS_FOLIO:
@@ -100,7 +100,7 @@ def construir_documento(ruta_json, ancho, alto, tamano="A4", orientacion="vertic
         })
 
     # Se propone la estructura del documento sin modificar las líneas originales.
-    bloques = analizar_estructura(lineas)
+    bloques = analizar_estructura(lineas, imagen)
 
     return {
         "pagina": {
