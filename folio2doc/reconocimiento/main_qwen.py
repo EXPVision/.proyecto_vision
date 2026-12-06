@@ -73,3 +73,4 @@ with open(f"{nombre}.json", "w", encoding="utf-8") as f:
 print(f"Guardado en {nombre}.json y {nombre}_cajas.png")
 print(f"Pico de VRAM (PyTorch): {torch.cuda.max_memory_allocated() / 1024**3:.1f} GiB")
 
+
