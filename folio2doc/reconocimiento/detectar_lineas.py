@@ -1,8 +1,6 @@
 import cv2
-import argparse
 import numpy as np
-from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import ImageDraw, ImageFont
 
 
 def detectar_lineas(imagen):
@@ -110,6 +108,12 @@ def dibujar_cajas(imagen, cajas):
         dibujo.text(posicion, str(i), fill="blue", font=fuente)
 
     return resultado
+
+
+def ampliar_caja(caja, imagen, margen=6):
+    x1, y1, x2, y2 = caja
+    return [max(0, x1 - margen), max(0, y1 - margen),
+            min(imagen.width, x2 + margen), min(imagen.height, y2 + margen)]
 
 
 
