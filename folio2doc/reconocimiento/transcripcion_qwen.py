@@ -5,7 +5,7 @@ import torch
 from transformers import (AutoProcessor, BitsAndBytesConfig,
                           Qwen2_5_VLForConditionalGeneration)
 
-from detectar_lineas import detectar_lineas, ampliar_caja
+from folio2doc.reconocimiento.detectar_lineas import detectar_lineas, ampliar_caja
 
 # Qwen tiene que estar ya descargado
 
