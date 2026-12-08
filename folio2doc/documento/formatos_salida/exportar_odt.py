@@ -7,11 +7,7 @@ from odf.style import MasterPage, PageLayout, PageLayoutProperties, ParagraphPro
 from odf.text import H, P
 from odf.teletype import addTextToElement
 
-# Proporciones respecto al tamaño de letra general, igual que en el HTML.
-FACTOR_TITULO = 1.25
-FACTOR_SUBTITULO = 1.08
-FACTOR_FECHA = 0.9
-FACTOR_SEPARACION = 0.8
+from folio2doc.documento.reconstruccion import FORMATO_BLOQUES, medidas_bloque
 
 
 def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
@@ -41,64 +37,44 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
     odt.automaticstyles.addElement(disposicion)
     odt.masterstyles.addElement(MasterPage(name="Standard", pagelayoutname=disposicion))
 
-    # Se definen los tamaños y espacios de cada tipo de bloque, en puntos.
-    base = estilo["tamano_pt"]
-    titulo = base * FACTOR_TITULO
-    subtitulo = base * FACTOR_SUBTITULO
-    fecha = base * FACTOR_FECHA
-
-    # Cada configuración contiene el tamaño, la negrita, la alineación,
-    # el espacio superior, el espacio inferior y la sangría izquierda.
-    configuraciones = {
-        "titulo": (titulo, "bold", "left", 0, titulo * 1.2, 0),
-        "subtitulo": (subtitulo, "bold", "left", subtitulo * 1.1, subtitulo * 0.5, 0),
-        "fecha": (fecha, "normal", "right", 0, fecha * 0.3, 0),
-        "texto": (base, "normal", "left", 0, 0, 0),
-        "lista": (base, "normal", "left", 0, 0, base)
-    }
-
     estilos = {}
 
     # Se crea un estilo de párrafo para cada tipo, con y sin separación.
-    for tipo, configuracion in configuraciones.items():
-        tamano, peso, alineacion, arriba, abajo, sangria = configuracion
-
+    for tipo in FORMATO_BLOQUES:
         for separacion in (False, True):
-            espacio = arriba
+            medidas = medidas_bloque(tipo, separacion, estilo)
+
             nombre = tipo
 
             if separacion:
                 nombre += "_separacion"
 
-                if tipo in ("texto", "lista"):
-                    espacio = base * FACTOR_SEPARACION
-
             nuevo = Style(name=nombre, family="paragraph")
 
-            # Se subrayan los subtítulos para diferenciarlos del resto del texto.
+            # ODT escribe la negrita y el subrayado con palabras, no con True o False.
+            peso = "normal"
+
+            if medidas["negrita"]:
+                peso = "bold"
+
             subrayado = "none"
 
-            if tipo == "subtitulo":
+            if medidas["subrayado"]:
                 subrayado = "solid"
 
             nuevo.addElement(TextProperties(
                 fontfamily=estilo["fuente"],
-                fontsize=f"{tamano:g}pt",
+                fontsize=f"{medidas['tamano']:g}pt",
                 fontweight=peso,
                 textunderlinestyle=subrayado
             ))
 
-            interlineado = estilo["interlineado"]
-
-            if tipo == "titulo":
-                interlineado = 1.25
-
             nuevo.addElement(ParagraphProperties(
-                textalign=alineacion,
-                margintop=f"{espacio:g}pt",
-                marginbottom=f"{abajo:g}pt",
-                marginleft=f"{sangria:g}pt",
-                lineheight=f"{round(interlineado * 100)}%"
+                textalign=medidas["alineacion"],
+                margintop=f"{medidas['arriba']:g}pt",
+                marginbottom=f"{medidas['abajo']:g}pt",
+                marginleft=f"{medidas['sangria']:g}pt",
+                lineheight=f"{round(medidas['interlineado'] * 100)}%"
             ))
 
             odt.automaticstyles.addElement(nuevo)
@@ -106,11 +82,6 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
 
     # Se añade el texto corregido al documento, en el orden de los bloques.
     for bloque in documento["bloques"]:
-
-        # Se omiten los bloques eliminados durante la revisión.
-        if bloque.get("eliminado", False):
-            continue
-
         tipo = bloque["tipo"]
         separacion = bloque.get("separacion_antes", False)
         estilo_bloque = estilos.get((tipo, separacion), estilos["texto", False])

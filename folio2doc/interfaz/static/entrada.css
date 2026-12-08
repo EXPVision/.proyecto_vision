@@ -1,0 +1,11 @@
+* {box-sizing:border-box} body {margin:0;color:#21332d;background:#f4f6f3;font:1rem/1.5 system-ui,sans-serif}
+header,footer {display:flex;align-items:center;gap:1.3rem;flex-wrap:wrap}
+header {padding:1rem 5%;background:#fff;border-bottom:1px solid #d5ddd7;justify-content:space-between}
+main {max-width:1280px;margin:auto;padding:1rem 4%} h1 {font:2.4rem Georgia,serif} h2 {font-size:1.05rem}
+.paneles {display:grid;grid-template-columns:1fr 1fr;gap:1rem} section {background:white;border:1px solid #d5ddd7;border-radius:10px;padding:1rem}
+#zona,.marco {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.8rem;min-height:44vh;background:#f7f8f6;padding:1rem}
+#zona {cursor:pointer;border:2px dashed #8ca69a} #zona.activa {background:#dcefe4} img {max-width:100%;max-height:47vh;object-fit:contain}
+footer {margin-top:1rem} button,#revisar {border:0;border-radius:6px;padding:.7rem 1rem;background:#185746;color:white;font:inherit;cursor:pointer}
+button:disabled {background:#b4bfba;cursor:default} a {color:#185746} [hidden]{display:none!important}
+@media(max-width:700px){.paneles{grid-template-columns:1fr} #zona,.marco{min-height:12rem}}
+#zona:has(~ #foto:not([hidden])){min-height:0} #foto{display:block;margin:.5rem auto}

@@ -1,54 +1,58 @@
-# Compilar: python -m folio2doc.main \  imagenes_prueba/folio15.json \  --imagen imagenes_prueba/folio15_preprocesada.png \  --salida folio2doc/resultados/folio15.html
-# Compilar: explorer.exe "$(wslpath -w "$(realpath folio2doc/resultados/folio[n].html)")"
-"""Punto de entrada de Folio2Doc: conecta la reconstrucción y la exportación."""
+# Ejecutar aplicación completa: python -m folio2doc.main, -m es para ejecutar el módulo entero.
+# Ejecutar prueba sin Qwen: python -m folio2doc.main --mock
+# Ejecutar revisión de un reconocimiento existente: python -m folio2doc.main --json folio15.json --imagen folio15.png
+# Ayuda: python -m folio2doc.main --help
+
+"""Punto de entrada general de Folio2Doc."""
 
 import argparse
 from pathlib import Path
-from PIL import Image, ImageOps
 
-from folio2doc.documento.reconstruccion import construir_documento, TAMANOS_FOLIO
-from folio2doc.documento.generar_doc import generar_documento
+import uvicorn  # Ejecuta el servidor HTTP
+
+from folio2doc.interfaz.app import app, CARPETA_RESULTADOS, configurar_aplicacion, registrar_revision
+
+# Configuración predeterminada del servidor local.
+HOST = "127.0.0.1"
+PUERTO = 8000
 
 
-def main():
-    """Coordina el procesamiento, la reconstrucción y la exportación del documento."""
+def main() -> None:
+    """Configura la aplicación e inicia el servidor local."""
 
-    parser = argparse.ArgumentParser(description="Convierte imágenes de documentos manuscritos en archivos digitales editables.")
+    parser = argparse.ArgumentParser(description="Convierte documentos manuscritos en archivos digitales editables.")
 
-    # Opciones de entrada y formato del documento.
-    parser.add_argument("entrada", type=Path, help="Ruta del JSON.")
-    parser.add_argument("--imagen", type=Path, required=True, help="Imagen correspondiente al JSON.")
-    parser.add_argument("--tamano", choices=TAMANOS_FOLIO.keys(), default="A4")
-    parser.add_argument("--orientacion", choices=("vertical", "horizontal"), default="vertical")
-    parser.add_argument("--formato", default="html")
-    parser.add_argument("--salida", type=Path, default=None)
+    # Configuración del servidor y almacenamiento de resultados.
+    parser.add_argument("--host", default=HOST)
+    parser.add_argument("--port", type=int, default=PUERTO)
+    parser.add_argument("--resultados", type=Path, default=CARPETA_RESULTADOS)
+
+    # Argumentos opcionales de desarrollo y pruebas.
+    parser.add_argument("--mock", action="store_true", help="Permite probar el editor sin cargar Qwen.")
+    parser.add_argument("--json", type=Path, help="Ruta de un reconocimiento existente.")
+    parser.add_argument("--imagen", type=Path, help="Imagen correspondiente al reconocimiento.")
 
     args = parser.parse_args()
 
-    try:
-        # Se obtienen las dimensiones de la fotografía.
-        with Image.open(args.imagen) as imagen:
-            ancho, alto = ImageOps.exif_transpose(imagen).size
+    # La revisión directa necesita tanto el JSON como su imagen.
+    if (args.json is None) != (args.imagen is None):
+        parser.error("--json y --imagen deben proporcionarse juntos.")
 
-        # Se prepara el documento para su exportación.
-        documento = construir_documento(
-            ruta_json=args.entrada,
-            ancho=ancho,
-            alto=alto,
-            tamano=args.tamano,
-            orientacion=args.orientacion
-        )
+    configurar_aplicacion(args.resultados, args.mock)
 
-        salida = generar_documento(documento, formato=args.formato, ruta_salida=args.salida)
+    # Se permite acceder directamente al editor para realizar pruebas.
+    if args.json is not None and args.imagen is not None:
+        try:
+            documento = registrar_revision(args.json, args.imagen)
 
-    except (OSError, ValueError) as error:
-        parser.exit(1, f"Error: {error}\n")
+            print("Documento preparado para revisar.")
+            print(f"http://{args.host}:{args.port}/documentos/{documento.hex}/")
 
-    # Se muestra el resultado del procesamiento.
-    print("Documento generado correctamente.")
-    print("Archivo:", salida.resolve())
-    print("Tamaño:", documento["pagina"]["tamano"])
-    print("Líneas:", len(documento["lineas"]))
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+
+    # Se inicia el servidor que atiende las dos pantallas.
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

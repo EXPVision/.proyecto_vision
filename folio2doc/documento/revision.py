@@ -1,14 +1,13 @@
 """Carga del JSON original, identificación de la fotografía y revisiones."""
 
 import hashlib
-import inspect
 import json
 from pathlib import Path
-
 from PIL import Image, ImageOps
+from uuid import uuid4
 
 from folio2doc.documento.reconstruccion import construir_documento
-from folio2doc.interfaz.vista_bloques import asignar_identificadores
+from folio2doc.documento.edicion import asignar_identificadores
 
 def nombre_documento(ruta: Path) -> str:
     """Obtiene el nombre común del JSON o de una imagen preprocesada."""
@@ -78,15 +77,49 @@ def identificar_origen(ruta_json: Path, ruta_imagen: Path) -> dict:
 
     return origen
 
+def leer_revision(ruta: Path) -> dict | None:
+    """Recupera una revisión y conserva una copia si el JSON está dañado."""
+
+    documento = None
+
+    if ruta.exists():
+        try:
+            contenido = json.loads(ruta.read_text(encoding="utf-8"))
+
+            if not isinstance(contenido, dict):
+                raise ValueError("La revisión no es un documento válido.")
+
+            if not isinstance(contenido.get("bloques"), list):
+                raise ValueError("La revisión no contiene bloques válidos.")
+
+            if not isinstance(contenido.get("pagina"), dict):
+                raise ValueError("La revisión no contiene una página válida.")
+
+            for bloque in contenido["bloques"]:
+                if not isinstance(bloque, dict):
+                    raise ValueError("La revisión contiene un bloque no válido.")
+
+            if not contenido["pagina"]:
+                raise ValueError("La revisión no contiene los datos de la página.")
+
+            documento = contenido
+
+        except ValueError:
+            copia = ruta.with_name(ruta.stem + "_danado_" + uuid4().hex + ruta.suffix)
+            ruta.rename(copia)
+
+            print("Se ha conservado la revisión dañada:", copia.name)
+
+    return documento
+
 
 def elegir_revision(carpeta: Path, ruta_json: Path, origen: dict) -> Path:
     """Separa las revisiones de documentos o imágenes diferentes."""
 
     ruta_revision = carpeta / (ruta_json.stem + "_revisado.json")
+    revision_anterior = leer_revision(ruta_revision)
 
-    if ruta_revision.exists():
-        revision_anterior = json.loads(ruta_revision.read_text(encoding="utf-8"))
-
+    if revision_anterior is not None:
         if revision_anterior.get("_origen") != origen:
             # Nunca se sobrescribe una revisión antigua o sin identidad.
             identificador = hashlib.sha256()
@@ -101,7 +134,7 @@ def elegir_revision(carpeta: Path, ruta_json: Path, origen: dict) -> Path:
     return ruta_revision
 
 
-def preparar_documento(ruta_json: Path, ruta_imagen: Path, carpeta: Path):
+def preparar_documento(ruta_json: Path, ruta_imagen: Path, carpeta: Path) -> tuple[dict, Image.Image, Path]:
     """Carga solo revisiones de la pareja JSON-imagen seleccionada."""
 
     comprobar_entradas(ruta_json, ruta_imagen)
@@ -111,24 +144,39 @@ def preparar_documento(ruta_json: Path, ruta_imagen: Path, carpeta: Path):
     with Image.open(ruta_imagen) as archivo:
         imagen = ImageOps.exif_transpose(archivo).convert("RGB")
 
-    if ruta_revision.exists():
-        documento = json.loads(ruta_revision.read_text(encoding="utf-8"))
+    documento = leer_revision(ruta_revision)
 
+    if documento is not None:
         if documento.get("_origen") != origen:
             raise ValueError("La revisión guardada corresponde a otra entrada.")
 
         print("Se han recuperado las correcciones de esta imagen y JSON.")
+
     else:
         ancho, alto = imagen.size
-        # La versión nueva analiza también la foto; la antigua sólo usa JSON.
-        if "imagen" in inspect.signature(construir_documento).parameters:
-            documento = construir_documento(ruta_json, ancho, alto, imagen=imagen)
-        else:
-            documento = construir_documento(ruta_json, ancho, alto)
+        documento = construir_documento(ruta_json, ancho, alto, imagen=imagen)
         documento["_origen"] = origen
+
         print("Nueva revisión: se utilizan el JSON y la fotografía indicados.")
 
     asignar_identificadores(documento)
+
     return documento, imagen, ruta_revision
 
 
+def crear_bloques_vacios(documento: dict) -> dict:
+    """Crea bloques editables a partir de las líneas detectadas sin transcripción."""
+
+    for linea in documento["lineas"]:
+        documento["bloques"].append({
+            "id_bloque": f'original_{linea["id"]}',
+            "tipo": "texto",
+            "texto": "",
+            "bbox_px": linea["bbox_px"],
+            "lineas_ids": [linea["id"]],
+            "fragmento_id": 1,
+            "separacion_antes": False,
+            "requiere_revision": True
+        })
+
+    return documento

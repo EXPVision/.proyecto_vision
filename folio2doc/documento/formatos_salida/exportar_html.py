@@ -1,7 +1,53 @@
-""" Genera un documento HTML a partir del contenido preparado por reconstruccion.py."""
+"""Genera un documento HTML a partir del contenido preparado por reconstruccion.py."""
 
 from html import escape
 from pathlib import Path
+
+from folio2doc.documento.reconstruccion import FORMATO_BLOQUES, medidas_bloque
+
+
+def generar_css_bloques(estilo: dict) -> str:
+    """Genera las reglas CSS a partir del formato común del documento."""
+
+    reglas = []     # Cada string es una regla CSS completa
+
+    for tipo in FORMATO_BLOQUES:
+        for separacion in (False, True):
+            medidas = medidas_bloque(tipo, separacion, estilo)  # Diccionario de medidas: cada tipo por cada separación.
+
+            # Se construye el selector CSS correspondiente al tipo de bloque.
+            selector = "." + tipo
+
+            if separacion:
+                selector += ".separacion"   # Un elemento puede tener ambas clases a la vez.
+
+            # Se convierten los valores booleanos a propiedades CSS.
+            peso = "normal"
+
+            if medidas["negrita"]:
+                peso = "bold"
+
+            decoracion = "none"
+
+            if medidas["subrayado"]:
+                decoracion = "underline"
+
+            # Se utilizan las mismas medidas. 
+            regla = f"""
+    {selector} {{
+        font-size: {medidas['tamano']:g}pt;
+        font-weight: {peso};
+        text-decoration: {decoracion};
+        text-align: {medidas['alineacion']};
+        line-height: {medidas['interlineado']};
+        margin: {medidas['arriba']:g}pt 0 {medidas['abajo']:g}pt {medidas['sangria']:g}pt;
+    }}
+"""         # selector -> identifica qué elementos HTML se aplica la regla CSS.
+            # :g -> quita los ceros sobrantes
+            # margin -> arriba, derecha, abajo, izquierda
+            reglas.append(regla)
+
+    return "\n".join(reglas)
 
 
 def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
@@ -20,24 +66,22 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
     ancho_mm = pagina["ancho_mm"]
     alto_mm = pagina["alto_mm"]
 
-    fuente = escape(estilo["fuente"], quote=True)
+    fuente = escape(estilo["fuente"], quote=True)   # Convierte " en &quot;
     tamano_pt = estilo["tamano_pt"]
     interlineado = estilo["interlineado"]
     margen_mm = estilo["margen_mm"]
-
-    # Se representa cada bloque según su tipo y se conservan las separaciones.
-    # escape() evita que el texto reconocido se interprete como código HTML.
+    
     elementos = []
 
-    
-    # Se representa cada bloque según su tipo.
+    # Cada bloque se escribe con la etiqueta HTML que le corresponde según su tipo.
     for bloque in documento["bloques"]:
+        # escape() evita que el texto reconocido se interprete como código HTML (<, >, %, etc.).
         texto = escape(bloque["texto"])
         tipo = bloque["tipo"]
 
         separacion = ""
 
-        if bloque["separacion_antes"]:
+        if bloque.get("separacion_antes", False):   # Genera el sufijo de clase: "" o " separacion".
             separacion = " separacion"
 
         if tipo == "titulo":
@@ -47,7 +91,7 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
             elementos.append(f'<h2 class="subtitulo{separacion}">{texto}</h2>')
 
         elif tipo == "fecha":
-            elementos.append(f'<div class="fecha">{texto}</div>')
+            elementos.append(f'<div class="fecha{separacion}">{texto}</div>')
 
         elif tipo == "lista":
             elementos.append(f'<div class="lista{separacion}">{texto}</div>')
@@ -58,6 +102,9 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
 
     # Se unen los bloques para formar el contenido de la página.
     contenido = "\n".join(elementos)
+
+    # Se generan los estilos (reglas) utilizando la configuración común.
+    css_bloques = generar_css_bloques(estilo)
 
     # Se prepara el HTML y sus estilos visuales.
     # Las llaves dobles {{ }} permiten escribir CSS dentro de una f-string.
@@ -107,41 +154,8 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
         overflow-wrap: anywhere;
     }}
 
-
-    /* Título principal: destacado y separado del contenido. */
-    .titulo {{
-        font-size: 1.25em;
-        font-weight: bold;
-        line-height: 1.25;
-        margin: 0 0 1.2em;
-    }}
-
-    /* Subtítulos: espacio arriba y debajo. */
-    .subtitulo {{
-        font-size: 1.08em;
-        font-weight: bold;
-        text-decoration: underline;
-        margin: 1.1em 0 0.5em;
-    }}
-
-    /* Fecha independiente, alineada a la derecha. */
-    .fecha {{
-        font-size: 0.9em;
-        font-weight: normal;
-        text-align: right;
-        margin: 0 0 0.3em;
-    }}
-
-    /* Separaciones adicionales entre textos o listas. */
-    .texto.separacion,
-    .lista.separacion {{
-        margin-top: 0.8em;
-    }}
-
-    /* Sangría uniforme para listas. */
-    .lista {{
-        margin-left: 1em;
-    }}
+     /* Estilos generados a partir de la configuración común. */
+    {css_bloques}
 
     /* Al imprimir, desaparecen el fondo gris y la sombra. */
     @media print {{

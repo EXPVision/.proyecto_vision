@@ -1,45 +1,44 @@
-# Interfaz de Folio2Doc
+# Folio2Doc en dos pantallas
 
-Interfaz web para ver el proceso entero sobre una foto:
+Desde la raíz del proyecto y con el entorno de reconocimiento activo, ejecuta:
 
-1. **OpenCV** detecta las líneas (`reconocimiento/salida_qwen.py → detectar_lineas`): aparecen como cajas discontinuas.
-2. **Qwen2.5-VL** transcribe cada recorte, una línea tras otra; la caja que se está leyendo parpadea.
-3. El texto se coloca en una **hoja digital** con la proporción de la foto, y se puede **editar** línea a línea.
-4. Se exporta con `documento/` (reconstrucción + `generar_doc`): **.odt** (LibreOffice), **.html** (A4), **.txt** y **.json**.
+    python -m folio2doc.interfaz.app
 
-El JSON de cada imagen se guarda además en `folio2doc/resultados/` (igual formato que el de `salida_qwen.py`).
+Abre http://127.0.0.1:8000. Se utiliza la GPU CUDA 0. Qwen se carga la primera vez que se pulsa **Reconocer líneas**. En el enlace **Cómo funciona** se puede abrir cada paso del grafo para ver sus entradas y salidas.
 
-## Ejecutar en local (desde la raíz del repo)
+1. Arrastra la foto y comprueba el contorno verde. Si el preprocesamiento no detecta las esquinas, avisa y permite confirmar el uso de la foto completa preprocesada. También puedes cargar otra fotografía.
+2. Pulsa **Reconocer líneas** y después **Revisar documento**. Se muestran las cajas en la misma imagen utilizada por el detector. El tiempo incluye la primera carga del modelo. El pico corresponde a memoria asignada por PyTorch en la GPU.
+3. Edita, añade o elimina bloques. **Guardar correcciones** guarda el trabajo. **Exportar** guarda los cambios visibles y genera el formato seleccionado. La dirección del editor identifica la revisión y permite volver a abrirla mientras el servidor use la misma carpeta de resultados.
 
-```bash
-pip install -r requirements.txt
-python -m folio2doc.interfaz.app          # Qwen en la GPU → http://localhost:8000
-python -m folio2doc.interfaz.app --mock   # sin GPU: OpenCV real, texto inventado
-```
+Para probar la detección y editar a mano en un equipo sin CUDA, ejecuta:
 
-Con `--mock` basta con `pip install opencv-python-headless pillow numpy fastapi uvicorn python-multipart odfpy` (sin torch).
+    python -m folio2doc.interfaz.app --mock
 
-Opciones: `--dtype auto|bf16|fp16` (auto: bf16 en la 3050, fp16 en la T4), `--port`, `--host 0.0.0.0` (abrirla desde el móvil en la misma red), `--resultados carpeta` (`""` para no guardar).
+Las cajas se detectan sobre la foto y se presentan vacías. Cada carga utiliza su propia carpeta de trabajo dentro de folio2doc/resultados. La imagen de revisión y sus coordenadas están en píxeles de la hoja rectificada, o de la foto completa preprocesada si no se detectó el folio.
 
-## Ejecutar en Google Colab (GPU T4)
+## Integración
 
-1. En [colab.research.google.com](https://colab.research.google.com): *Archivo → Abrir cuaderno → GitHub* y pega la URL del repo, o *Subir* `colab/folio2doc_colab.ipynb`.
-2. *Entorno de ejecución → Cambiar tipo → GPU T4*.
-3. Ejecuta las celdas en orden. El código se clona del repo (variable `RAMA`); la celda 5 da el enlace a la interfaz.
+La entrada web importa prepocesamiento y dibujar_marco desde folio2doc/preprocesamiento/prepocesamiento.py, tal como está en GitHub. La primera función recibe una imagen PIL RGB y devuelve la imagen preprocesada y las esquinas. La segunda recibe la foto original y las esquinas, y devuelve la imagen con el contorno verde. El main_prepo.py de ejecución por carpetas conserva su uso independiente.
 
-## Archivos
+MotorFolio conserva el modelo y el procesador. El detector recibe la hoja rectificada y devuelve cajas [x1, y1, x2, y2]. Qwen recibe cada recorte limpio. El editor recibe el JSON resultante y exactamente la misma imagen. La edición y la exportación reutilizan preparar_documento, actualizar_bloques, marcar_listas_para_exportar y generar_documento del proyecto.
 
-| Archivo | Qué hace |
-|---|---|
-| `app.py` | Servidor FastAPI: página + API. |
-| `motor.py` | Carga Qwen una vez y va emitiendo eventos: `cajas` → `linea` (una por caja) → `fin`. |
-| `static/index.html` | La interfaz (HTML/CSS/JS en un solo archivo). |
-| `../documento/formatos_salida/exportar_odt.py` | Exportador ODT, registrado en `generar_doc.py`. |
+La configuración está pensada para uso local. Una foto con algún borde fuera del encuadre puede requerir una nueva captura. La selección de GPU queda para una siguiente versión.
 
-## API
+## Incorporar al repositorio existente
 
-| Ruta | Descripción |
-|---|---|
-| `GET /api/estado` | Modelo cargado, si es simulado y formatos de exportación. |
-| `POST /api/transcribir` | `multipart` con campo `imagen`. Devuelve NDJSON: `inicio` → `cajas` → `linea`… → `fin` (o `error`). |
-| `POST /api/exportar/{html\|odt\|txt}` | Body `{"nombre", "ancho", "alto", "lineas": [{"bbox_2d", "transcription"}]}`. |
+Base comprobada: commit 89cfcd8 de main. Primero actualiza tu copia de GitHub con el trabajo del compañero. El ZIP solo contiene los nueve archivos de interfaz que se deben copiar desde la raíz del repositorio.
+
+Archivos que se sustituyen dentro de folio2doc/interfaz:
+- README.md
+- app.py
+- motor.py
+- static/index.html
+- vista_estatica/index.html
+- vista_estatica/js/app.js
+
+Archivos nuevos:
+- static/entrada.css
+- static/entrada.js
+- static/flujo.html
+
+Si probaste la versión anterior que incluía detectar_folio.py, ese archivo provisional ya no se utiliza. La nueva interfaz importa directamente el prepocesamiento.py de GitHub. Puedes comprobar la lista de cambios con git status --short.

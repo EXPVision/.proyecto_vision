@@ -7,11 +7,14 @@ from docx.enum.section import WD_ORIENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Mm, Pt, RGBColor
 
-# Proporciones respecto al tamaño de letra general.
-FACTOR_TITULO = 1.25
-FACTOR_SUBTITULO = 1.08
-FACTOR_FECHA = 0.9
-FACTOR_SEPARACION = 0.8
+from folio2doc.documento.reconstruccion import medidas_bloque
+
+# La tabla de medidas guarda la alineación como texto; aquí se pasa al valor de Word.
+ALINEACIONES = {
+    "left": WD_ALIGN_PARAGRAPH.LEFT,
+    "right": WD_ALIGN_PARAGRAPH.RIGHT,
+    "center": WD_ALIGN_PARAGRAPH.CENTER
+}
 
 
 def exportar_docx(documento: dict, ruta_salida: str | Path) -> Path:
@@ -37,37 +40,11 @@ def exportar_docx(documento: dict, ruta_salida: str | Path) -> Path:
     seccion.left_margin = margen
     seccion.right_margin = margen
 
-    # Se definen los tamaños de letra y espacios de cada tipo de bloque.
-    base = estilo["tamano_pt"]
-    titulo = base * FACTOR_TITULO
-    subtitulo = base * FACTOR_SUBTITULO
-    fecha = base * FACTOR_FECHA
-
-    izquierda = WD_ALIGN_PARAGRAPH.LEFT
-    derecha = WD_ALIGN_PARAGRAPH.RIGHT
-
-    # Tamaño, negrita, alineación, espacio superior, inferior y sangría.
-    configuraciones = {
-        "titulo": (titulo, True, izquierda, 0, titulo * 1.2, 0),
-        "subtitulo": (subtitulo, True, izquierda, subtitulo * 1.1, subtitulo * 0.5, 0),
-        "fecha": (fecha, False, derecha, 0, fecha * 0.3, 0),
-        "texto": (base, False, izquierda, 0, 0, 0),
-        "lista": (base, False, izquierda, 0, 0, base)
-    }
-
     # Se añade el texto corregido manteniendo el orden de los bloques.
     for bloque in documento["bloques"]:
-        if bloque.get("eliminado", False):
-            continue
-
         tipo = bloque["tipo"]
-        configuracion = configuraciones.get(tipo, configuraciones["texto"])
-        tamano, negrita, alineacion, arriba, abajo, sangria = configuracion
-
-        # Se aplica la separación adicional solicitada durante la revisión.
-        if bloque.get("separacion_antes", False):
-            if tipo in ("texto", "lista"):
-                arriba = base * FACTOR_SEPARACION
+        separacion = bloque.get("separacion_antes", False)
+        medidas = medidas_bloque(tipo, separacion, estilo)
 
         # Se utilizan encabezados de Word para los títulos y subtítulos.
         if tipo == "titulo":
@@ -80,29 +57,23 @@ def exportar_docx(documento: dict, ruta_salida: str | Path) -> Path:
             parrafo = word.add_paragraph()
 
         # Se configura la posición y separación del párrafo.
-        parrafo.alignment = alineacion
+        parrafo.alignment = ALINEACIONES[medidas["alineacion"]]
         formato = parrafo.paragraph_format
-        formato.space_before = Pt(arriba)
-        formato.space_after = Pt(abajo)
-        formato.left_indent = Pt(sangria)
+        formato.space_before = Pt(medidas["arriba"])
+        formato.space_after = Pt(medidas["abajo"])
+        formato.left_indent = Pt(medidas["sangria"])
         formato.right_indent = Pt(0)
         formato.first_line_indent = Pt(0)
-        formato.line_spacing = estilo["interlineado"]
-
-        if tipo == "titulo":
-            formato.line_spacing = 1.25
+        formato.line_spacing = medidas["interlineado"]
 
         # Se añade el texto respetando sus saltos de línea y marcadores.
         fragmento = parrafo.add_run(bloque["texto"])
         fragmento.font.name = estilo["fuente"]
-        fragmento.font.size = Pt(tamano)
-        fragmento.font.bold = negrita
+        fragmento.font.size = Pt(medidas["tamano"])
+        fragmento.font.bold = medidas["negrita"]
         fragmento.font.italic = False
         fragmento.font.color.rgb = RGBColor(0, 0, 0)
-        fragmento.font.underline = False
-
-        if tipo == "subtitulo":
-            fragmento.font.underline = True
+        fragmento.font.underline = medidas["subrayado"]
 
     # Se crea la carpeta de destino y se guarda el documento editable.
     ruta = Path(ruta_salida)

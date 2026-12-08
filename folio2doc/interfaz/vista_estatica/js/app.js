@@ -19,7 +19,7 @@ async function enviarCambios(ruta, datos) {
 async function guardar() {
     try {
         indicarEstado("Guardando...");
-        const resultado = await enviarCambios("/guardar", { bloques: documento.bloques });
+        const resultado = await enviarCambios("guardar", { bloques: documento.bloques });
         indicarEstado("Guardado: " + resultado.archivo);
     } catch (error) {
         indicarEstado("Error: " + error.message);
@@ -30,7 +30,7 @@ async function exportar() {
     try {
         indicarEstado("Exportando...");
         const formato = document.getElementById("formato").value;
-        const resultado = await enviarCambios("/exportar", {
+        const resultado = await enviarCambios("exportar", {
             bloques: documento.bloques,
             formato: formato
         });
@@ -43,7 +43,7 @@ async function exportar() {
 
 async function iniciar() {
     try {
-        const respuesta = await fetch("/datos");
+        const respuesta = await fetch("datos");
         if (!respuesta.ok) {
             throw new Error("No se pudo cargar el documento.");
         }
@@ -51,6 +51,16 @@ async function iniciar() {
         const origen = documento._origen;
         document.getElementById("fuentes").textContent =
             "JSON: " + origen.archivo_json + " · Imagen: " + origen.archivo_imagen;
+
+        if (documento.reconocimiento) {
+            const datos = documento.reconocimiento;
+            let resumen = datos.modelo + " · " + datos.lineas + " líneas · " + datos.segundos + " s";
+            if (datos.pico !== null) {
+                resumen += " · Pico PyTorch " + datos.pico + " GiB";
+            }
+            document.getElementById("fuentes").textContent = resumen;
+            document.getElementById("nueva-foto").hidden = false;
+        }
 
         const contenedor = document.getElementById("documento");
         for (const bloque of documento.bloques) {

@@ -1,161 +1,489 @@
-"""Interfaz web de Folio2Doc: subir foto → ver líneas detectadas y transcritas → exportar.
+"""Conecta las rutas con las funciones del programa."""
 
-Ejecutar desde la raíz del repo:
-    python -m folio2doc.interfaz.app            # Qwen en la GPU → http://localhost:8000
-    python -m folio2doc.interfaz.app --mock     # sin GPU (OpenCV real, texto inventado)
-En Google Colab: colab/folio2doc_colab.ipynb
-"""
-from __future__ import annotations
-
-import argparse
-import base64
-import io
-import json
-import tempfile
 import time
+import json
+import shutil
+import cv2 as cv
 from pathlib import Path
+from threading import RLock
+from uuid import UUID, uuid4
 
+# FasAPI define y gestiona las rutas
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response, StreamingResponse
-from PIL import Image, ImageOps, UnidentifiedImageError
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageOps
 
+from folio2doc.preprocesamiento.prepocesamiento import prepocesamiento, dibujar_marco
+from folio2doc.reconocimiento.detectar_lineas import detectar_lineas, ampliar_caja
+from folio2doc.documento.reconstruccion import validar_caja
 from folio2doc.documento.generar_doc import EXPORTADORES, generar_documento
-from folio2doc.documento.reconstruccion import construir_documento
+from folio2doc.documento.edicion import actualizar_bloques, guardar_revision, guardar_json
+from folio2doc.documento.revision import preparar_documento, crear_bloques_vacios
 
+# Directorios de la interfaz y de los resultados.
 BASE = Path(__file__).parent
+CARPETA_ENTRADA = BASE / "static"
+CARPETA_EDITOR = BASE / "vista_estatica"
+CARPETA_RESULTADOS = Path("folio2doc/resultados")
+
+# Archivos estáticos necesarios para el editor.
+ARCHIVOS_EDITOR = (
+    "estilos.css",
+    "js/estado.js",
+    "js/listas.js",
+    "js/cajas.js",
+    "js/bloques.js",
+    "js/app.js"
+)
+
+# Configuración de la aplicación web.
 app = FastAPI(title="Folio2Doc")
-motor = None                      # se asigna en main()
-carpeta_resultados: Path | None = None
+app.mount("/ui", StaticFiles(directory=CARPETA_ENTRADA), name="entrada")
 
-TIPOS_MIME = {
-    "html": "text/html; charset=utf-8",
-    "odt": "application/vnd.oasis.opendocument.text",
-    "txt": "text/plain; charset=utf-8",
-}
+resultados = CARPETA_RESULTADOS
+modo_cajas = False
 
+# El modelo y el procesador se cargan al solicitar el primer reconocimiento.
+modelo = None
+procesador = None
 
-class Linea(BaseModel):
-    bbox_2d: list[int]
-    transcription: str
-
-
-class PeticionExportar(BaseModel):
-    nombre: str = "folio"
-    ancho: int
-    alto: int
-    tamano: str = "A4"
-    lineas: list[Linea]
+# Se evita el procesamiento simultáneo y la modificación concurrente de documentos.
+bloqueo_modelo = RLock()
+bloqueo_revision = RLock()
 
 
-def _ndjson(evento: dict) -> bytes:
-    return (json.dumps(evento, ensure_ascii=False) + "\n").encode("utf-8")
+# Funciones auxiliares para realizar pruebas sin cargar Qwen.
+def registrar_revision(ruta_json: Path, ruta_imagen: Path) -> UUID:
+    """Registra una transcripción existente para su revisión sin ejecutar Qwen."""
+
+    contenido, imagen, _ = preparar_documento(
+        ruta_json, ruta_imagen, resultados
+    )
+
+    documento = uuid4()
+    ruta = resultados / documento.hex
+    ruta.mkdir(parents=True)
+
+    # Se guardan los archivos con los nombres utilizados por el editor.
+    imagen.save(ruta / "revision.png")
+
+    (ruta / "revision.json").write_bytes(ruta_json.read_bytes())
+
+    # Se registra la información disponible del reconocimiento previo.
+    resumen = {
+        "modelo": "Reconocimiento previo",
+        "lineas": len(contenido["lineas"]),
+        "pico": None,
+        "segundos": None
+    }
+
+    (ruta / "resumen.json").write_text(
+        json.dumps(resumen, ensure_ascii=False),
+        encoding="utf-8"
+    )
+
+    return documento
 
 
-@app.get("/")
-def inicio():
-    return FileResponse(BASE / "static" / "index.html")
+def generar_lineas_sin_transcripcion(imagen: Image.Image) -> list[dict]:
+    """Detecta las líneas y deja el texto vacío para su edición manual."""
+
+    cajas = detectar_lineas(imagen)
+    lineas = []
+
+    for caja in cajas:
+        caja = ampliar_caja(caja, imagen)
+
+        lineas.append({
+            "bbox_2d": caja,
+            "transcription": ""
+        })
+
+    return lineas
 
 
-@app.get("/api/estado")
-def estado():
-    return {"modelo": motor.nombre, "simulado": motor.simulado,
-            "formatos": sorted(EXPORTADORES) + ["txt"]}
+# Funciones auxiliares.
+def carpeta(documento: UUID) -> Path:
+    ruta = resultados / documento.hex
+    if not ruta.is_dir():
+        raise HTTPException(404, "El documento no está disponible.")
+    return ruta
 
 
-@app.post("/api/transcribir")
-async def transcribir(imagen: UploadFile = File(...)):
-    datos = await imagen.read()
+def cargar_imagen(imagen: UploadFile) -> Image.Image:
+    """Carga la fotografía y corrige su orientación y formato."""
+
+    with Image.open(imagen.file) as archivo:
+        original = ImageOps.exif_transpose(archivo)
+
+        # El fondo de las fotografías transparentes se rellena de blanco.
+        if original.mode in ("RGBA", "LA", "PA") or "transparency" in original.info:
+            original = original.convert("RGBA")
+            fondo = Image.new("RGBA", original.size, "white")
+            original = Image.alpha_composite(fondo, original)
+
+        original = original.convert("RGB")
+
+    return original
+
+
+def cargar_reconocimiento(ruta: Path) -> dict | None:
+    """Comprueba que los resultados del reconocimiento son válidos."""
+
+    datos = None
+
     try:
-        img = ImageOps.exif_transpose(Image.open(io.BytesIO(datos))).convert("RGB")
-    except (UnidentifiedImageError, OSError):
-        raise HTTPException(400, "El archivo no es una imagen válida")
-    nombre = Path(imagen.filename or "folio").stem
+        resumen = json.loads((ruta / "resumen.json").read_text(encoding="utf-8"))
+        lineas = json.loads((ruta / "revision.json").read_text(encoding="utf-8"))
 
-    # se manda la imagen ya girada según el EXIF: así las cajas cuadran con lo que se ve
-    vista = io.BytesIO()
-    img.save(vista, "JPEG", quality=85)
-    vista_b64 = base64.b64encode(vista.getvalue()).decode()
+        if not isinstance(resumen, dict):
+            raise ValueError("Resumen no válido.")
 
-    def eventos():
-        t0 = time.perf_counter()
-        yield _ndjson({"tipo": "inicio", "nombre": nombre, "ancho": img.width, "alto": img.height,
-                       "imagen": f"data:image/jpeg;base64,{vista_b64}"})
+        if not isinstance(lineas, list) or not lineas:
+            raise ValueError("No hay líneas reconocidas.")
+
+        if resumen.get("lineas") != len(lineas):
+            raise ValueError("El número de líneas no coincide.")
+
+        if not all(clave in resumen for clave in ("modelo", "pico", "segundos")):
+            raise ValueError("Resumen incompleto.")
+
+        with Image.open(ruta / "revision.png") as imagen:
+            imagen.load()
+            ancho, alto = imagen.size
+
+        for linea in lineas:
+            if not isinstance(linea, dict):
+                raise ValueError("Línea no válida.")
+
+            if not isinstance(linea.get("transcription"), str):
+                raise ValueError("Transcripción no válida.")
+
+            validar_caja(linea.get("bbox_2d"), ancho, alto)
+
+        datos = resumen
+
+    except (OSError, ValueError, TypeError, OverflowError, Image.DecompressionBombError):
+        pass
+
+    return datos
+
+
+def cargar_revision(ruta: Path) -> tuple[dict, Path]:
+    """Carga el documento y obtiene la ruta de su revisión."""
+
+    comprobar_reconocimiento(ruta)
+
+    documento, _, revision = preparar_documento(ruta / "revision.json", ruta / "revision.png", ruta)
+
+    # En la prueba sin Qwen se admite escribir en cada caja detectada.
+    if not revision.exists() and not documento["bloques"]:
+        documento = crear_bloques_vacios(documento)
+
+    return documento, revision
+
+
+def exportar_revision(contenido: dict, formato: str, ruta: Path) -> Path:
+    """Exporta el documento revisado y registra el archivo generado."""
+
+    if formato not in EXPORTADORES:
+        raise ValueError("Formato desconocido.")
+
+    salida = generar_documento(
+        contenido,
+        formato,
+        ruta / ("folio." + formato)
+    )
+
+    # Se registra el nombre del archivo para su posterior descarga.
+    (ruta / "ultima_salida.txt").write_text(
+        salida.name, encoding="utf-8"
+    )
+
+    return salida
+
+
+def comprobar_reconocimiento(ruta: Path) -> dict:
+    """Comprueba que el reconocimiento ha finalizado correctamente."""
+
+    datos = cargar_reconocimiento(ruta)
+
+    if datos is None:
+        raise HTTPException(409, "El reconocimiento del documento todavía no está disponible.")
+
+    return datos
+
+
+# Primera pantalla: Rutas de preparación y reconocimiento del folio
+@app.get("/")
+def inicio() -> FileResponse:
+    """Muestra la pantalla de preparación del folio."""
+
+    return FileResponse(CARPETA_ENTRADA / "index.html")
+
+
+@app.get("/api/equipo")
+def equipo():
+    if modo_cajas:
+        return {"equipo": "Solo cajas · transcripción manual"}
+    import torch
+    if torch.cuda.is_available():
+        return {"equipo": "Qwen2.5-VL-3B-Instruct · " + torch.cuda.get_device_name(0)}
+    return {"equipo": "CUDA no está disponible para cargar Qwen."}
+
+
+@app.post("/api/preparar")
+def preparar(imagen: UploadFile = File(...)) -> dict:
+    """Prepara la fotografía y guarda los resultados del preprocesamiento."""
+
+    try:
+        original = cargar_imagen(imagen)
+
+    except (OSError, ValueError, Image.DecompressionBombError) as error:
+        raise HTTPException(
+            400, "El archivo no es una fotografía válida."
+        ) from error
+
+    # Se crea una carpeta independiente para cada documento.
+    documento = uuid4()
+    ruta = resultados / documento.hex
+
+    try:
+        ruta.mkdir(parents=True)
+        original.save(ruta / "original.png")
+
+        # Se utilizan las dos funciones públicas del preprocesamiento del compañero.
+        recta, esquinas = prepocesamiento(original)
+        marco = dibujar_marco(original, esquinas)
+
+        marco.save(ruta / "contorno.jpg")
+        recta.save(ruta / "revision.png")
+
+    except (ValueError, RuntimeError, cv.error) as error:
+        shutil.rmtree(ruta, ignore_errors=True)
+        raise HTTPException(422, f"No se ha podido preparar la fotografía. {error}") from error
+
+    except OSError as error:
+        shutil.rmtree(ruta, ignore_errors=True)
+        raise HTTPException(500, f"No se han podido guardar las imágenes. {error}") from error
+
+    aviso = ""
+
+    if esquinas is None:
+        aviso = "No se ha detectado el folio. El preprocesamiento ha conservado la foto completa."
+
+    return {
+        "id": documento.hex,
+        "detectado": esquinas is not None,
+        "aviso": aviso
+    }
+
+
+@app.get("/api/{documento}/contorno")
+def contorno(documento: UUID):
+    ruta = carpeta(documento) / "contorno.jpg"
+    if not ruta.exists():
+        raise HTTPException(404, "No se ha detectado el folio.")
+    return FileResponse(ruta)
+
+
+@app.post("/api/{documento}/reconocer")
+def reconocer(documento: UUID) -> dict:
+    """Ejecuta el reconocimiento y guarda los resultados del folio."""
+
+    global modelo, procesador
+
+    ruta = carpeta(documento)
+    resumen = ruta / "resumen.json"
+
+    with bloqueo_modelo:
+
+        # Una segunda petición recupera el mismo resultado sin repetir Qwen.
+        datos = cargar_reconocimiento(ruta)
+
+        if datos is None:
+            imagen = ruta / "revision.png"
+
+            if not imagen.exists():
+                raise HTTPException(400, "Primero prepara una fotografía.")
+
+            inicio = time.perf_counter()
+
+            try:
+                # Se invalida cualquier reconocimiento incompleto anterior.
+                resumen.unlink(missing_ok=True)
+
+                with Image.open(imagen) as recta:
+                    ancho, alto = recta.size
+
+                    if modo_cajas:
+                        lineas = generar_lineas_sin_transcripcion(recta)
+                        pico = None
+                        nombre = "Solo cajas · transcripción manual"
+
+                    else:
+                        from folio2doc.reconocimiento.transcripcion_qwen import MODELO_ID, cargar_modelo, reconocer_folio
+
+                        # Se carga el modelo una sola vez y se reutiliza.
+                        if modelo is None:
+                            modelo, procesador = cargar_modelo()
+
+                        lineas, pico = reconocer_folio(recta, modelo, procesador)
+
+                        pico = round(pico, 2)
+                        nombre = MODELO_ID.split("/")[-1]
+
+                    if not lineas:
+                        raise HTTPException(422, "No se han detectado líneas. Prueba otra fotografía.")
+
+                datos = {
+                    "modelo": nombre,
+                    "lineas": len(lineas),
+                    "pico": pico,
+                    "segundos": round(time.perf_counter() - inicio, 1)
+                }
+
+                # Se comprueban las cajas antes de guardar el reconocimiento.
+                for linea in lineas:
+                    if not isinstance(linea, dict) or not isinstance(linea.get("transcription"), str):
+                        raise ValueError("Se ha obtenido una línea no válida.")
+
+                    validar_caja(linea.get("bbox_2d"), ancho, alto)
+                
+                guardar_json(lineas, ruta / "revision.json")
+                guardar_json(datos, resumen)
+
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+
+            except (RuntimeError, ImportError) as error:
+                raise HTTPException(503, f"No se ha completado el reconocimiento. {error}") from error
+
+            except OSError as error:
+                raise HTTPException(500, f"No se han podido leer o guardar los datos del reconocimiento. {error}") from error
+
+    return datos
+
+
+# Segunda pantalla: Rutas de revisión y exportación del documento
+@app.get("/documentos/{documento}/")
+def revisar(documento: UUID) -> FileResponse:
+    """Muestra el editor del documento seleccionado."""
+
+    ruta = carpeta(documento)
+    comprobar_reconocimiento(ruta)
+
+    return FileResponse(CARPETA_EDITOR / "index.html")
+
+
+@app.get("/documentos/{documento}/static/{nombre:path}")
+def recurso(documento: UUID, nombre: str) -> FileResponse:
+    """Proporciona los archivos estáticos necesarios para el editor."""
+
+    carpeta(documento)
+
+    if nombre not in ARCHIVOS_EDITOR:
+        raise HTTPException(404, "Recurso no disponible.")
+
+    return FileResponse(CARPETA_EDITOR / nombre)
+
+
+@app.get("/documentos/{documento}/imagen")
+def imagen_revision(documento: UUID):
+    ruta = carpeta(documento)
+    comprobar_reconocimiento(ruta)
+
+    return FileResponse(ruta / "revision.png")
+
+
+@app.get("/documentos/{documento}/datos")
+def datos(documento: UUID) -> dict:
+    """Obtiene los datos necesarios para mostrar el editor."""
+
+    with bloqueo_revision:
+        ruta = carpeta(documento)
+        contenido, _ = cargar_revision(ruta)
+
+        contenido["reconocimiento"] = json.loads(
+            (ruta / "resumen.json").read_text(encoding="utf-8")
+        )
+
+        contenido["formatos"] = list(EXPORTADORES)
+
+    return contenido
+
+
+@app.post("/documentos/{documento}/{accion}", response_model=None)
+def editar(documento: UUID, accion: str, peticion: dict) -> dict | JSONResponse:
+    """Guarda las correcciones o exporta el documento revisado."""
+
+    if accion not in ("guardar", "exportar"):
+        raise HTTPException(404)
+
+    ruta = carpeta(documento)
+
+    with bloqueo_revision:
+        contenido, revision = cargar_revision(ruta)
+
         try:
-            for ev in motor.procesar(img):
-                if ev["tipo"] == "fin":
-                    ev["segundos"] = round(time.perf_counter() - t0, 1)
-                    ev["vram_gib"] = motor.vram()
-                    if carpeta_resultados and ev["lineas"]:
-                        ruta = carpeta_resultados / f"{nombre}.json"
-                        ruta.write_text(json.dumps(ev["lineas"], ensure_ascii=False, indent=2),
-                                        encoding="utf-8")
-                        ev["guardado"] = str(ruta)
-                yield _ndjson(ev)
-        except Exception as e:  # p. ej. CUDA out of memory
-            yield _ndjson({"tipo": "error", "mensaje": f"{type(e).__name__}: {e}"})
+            formato = peticion.get("formato", "html")
 
-    return StreamingResponse(eventos(), media_type="application/x-ndjson")
+            # Se comprueba el formato antes de guardar las correcciones.
+            if accion == "exportar" and formato not in EXPORTADORES:
+                raise ValueError("Formato desconocido.")
 
+            contenido = actualizar_bloques(
+                contenido, peticion.get("bloques")
+            )
 
-@app.post("/api/exportar/{formato}")
-def exportar(formato: str, peticion: PeticionExportar):
-    """Reconstruye el documento con folio2doc/documento y lo exporta (html, odt, txt)."""
-    if formato not in EXPORTADORES and formato != "txt":
-        raise HTTPException(404, f"Formato no disponible: {formato}")
+            guardar_revision(contenido, revision)
 
-    lineas = [l.model_dump() for l in peticion.lineas]
-    orientacion = "horizontal" if peticion.ancho > peticion.alto else "vertical"
+            # Las correcciones invalidan la exportación anterior.
+            (ruta / "ultima_salida.txt").unlink(missing_ok=True)
 
-    with tempfile.TemporaryDirectory() as tmp:
-        ruta_json = Path(tmp) / "lineas.json"
-        ruta_json.write_text(json.dumps(lineas, ensure_ascii=False), encoding="utf-8")
-        try:
-            documento = construir_documento(ruta_json, peticion.ancho, peticion.alto,
-                                            peticion.tamano, orientacion)
-        except ValueError as e:
-            raise HTTPException(400, str(e))
+            salida = revision
 
-        if formato == "txt":
-            partes = []
-            for bloque in documento["bloques"]:
-                if bloque["separacion_antes"] and partes:
-                    partes.append("")
-                partes.append(bloque["texto"])
-            contenido = ("\n".join(partes) + "\n").encode("utf-8")
-        else:
-            ruta = generar_documento(documento, formato, Path(tmp) / f"documento.{formato}")
-            contenido = ruta.read_bytes()
+            if accion == "exportar":
+                salida = exportar_revision(contenido, formato, ruta)
 
-    return Response(contenido, media_type=TIPOS_MIME.get(formato, "application/octet-stream"),
-                    headers={"Content-Disposition": f'attachment; filename="{peticion.nombre}.{formato}"'})
+            respuesta = {"archivo": str(salida.resolve())}
+
+        except (ValueError, KeyError, TypeError) as error:
+            respuesta = JSONResponse(
+                {"error": str(error)}, status_code=400
+            )
+
+    return respuesta
 
 
-def main():
-    global motor, carpeta_resultados
-    ap = argparse.ArgumentParser(description="Interfaz web de Folio2Doc")
-    ap.add_argument("--mock", action="store_true", help="sin GPU: OpenCV real, texto inventado")
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--dtype", choices=["auto", "bf16", "fp16"], default="auto",
-                    help="auto: bf16 en GPUs nuevas (3050), fp16 en la T4 de Colab")
-    ap.add_argument("--resultados", default="folio2doc/resultados",
-                    help="carpeta donde guardar el JSON de cada imagen ('' para no guardar)")
-    a = ap.parse_args()
+@app.get("/documentos/{documento}/archivo")
+def descargar(documento: UUID) -> FileResponse:
+    """Descarga el último documento exportado."""
 
-    if a.resultados:
-        carpeta_resultados = Path(a.resultados)
-        carpeta_resultados.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta(documento)
 
-    from folio2doc.interfaz.motor import MotorFolio
-    if not a.mock:
-        print("Cargando Qwen2.5-VL en la GPU (la primera vez descarga el modelo)…")
-    motor = MotorFolio(simulado=a.mock, dtype=a.dtype)
+    with bloqueo_revision:
+        registro = ruta / "ultima_salida.txt"
 
-    import uvicorn
-    print(f"\n  Folio2Doc listo →  http://{'localhost' if a.host == '127.0.0.1' else a.host}:{a.port}\n")
-    uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
+        if not registro.exists():
+            raise HTTPException(404, "Primero exporta el documento.")
+
+        archivo = ruta / registro.read_text(encoding="utf-8")
+
+        if not archivo.is_file():
+            raise HTTPException(404, "No se encuentra el archivo exportado.")
+
+        respuesta = FileResponse(archivo, filename=archivo.name)
+
+    return respuesta
 
 
-if __name__ == "__main__":
-    main()
+# Función de configuración inicial de la aplicación
+def configurar_aplicacion(carpeta_resultados: Path, modo_simulado: bool = False) -> None:
+    """Establece la carpeta de resultados y el modo de reconocimiento."""
+
+    global resultados, modo_cajas
+
+    resultados = carpeta_resultados
+    modo_cajas = modo_simulado

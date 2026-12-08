@@ -4,10 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Folio2Doc · Vista previa</title>
-<link rel="stylesheet" href="/static/estilos.css">
+<link rel="stylesheet" href="static/estilos.css">
 </head>
 <body>
 <header>
+    <a id="nueva-foto" href="/" hidden>Nueva foto</a>
     <strong>Folio2Doc · Revisión</strong>
     <span id="fuentes" title="Archivos utilizados para construir el documento"></span>
     <div class="herramientas">
@@ -19,14 +20,14 @@
         </label>
         <select id="formato" aria-label="Formato de exportación"></select>
         <button id="exportar" type="button">Exportar</button>
-        <a id="archivo" href="/archivo" target="_blank" rel="noopener" hidden>Abrir archivo</a>
+        <a id="archivo" href="archivo" target="_blank" rel="noopener" hidden>Abrir archivo</a>
     </div>
 </header>
 <div class="columnas">
     <section class="panel">
-        <h2>Fotografía original</h2>
+        <h2>Imagen de revisión</h2>
         <div class="foto">
-            <img id="imagen" src="/imagen" alt="Fotografía de los apuntes">
+            <img id="imagen" src="imagen" alt="Fotografía de los apuntes">
             <div id="marco"></div>
         </div>
         <p id="instruccion-foto" class="nota">Selecciona un fragmento del documento para ver su región. Para añadir texto, pulsa «Añadir caja» y luego haz clic donde empieza en la fotografía.</p>
@@ -37,10 +38,10 @@
         <p class="nota">El amarillo señala texto «[ilegible]» o cajas con coordenadas exactamente iguales. Cada lista puede tener su propio marcador; la numeración consecutiva se reinicia al cambiar de grupo. Los eliminados no salen en la exportación.</p>
     </section>
 </div>
-    <script src="/static/js/estado.js" defer></script>
-    <script src="/static/js/listas.js" defer></script>
-    <script src="/static/js/cajas.js" defer></script>
-    <script src="/static/js/bloques.js" defer></script>
-    <script src="/static/js/app.js" defer></script>
+    <script src="static/js/estado.js" defer></script>
+    <script src="static/js/listas.js" defer></script>
+    <script src="static/js/cajas.js" defer></script>
+    <script src="static/js/bloques.js" defer></script>
+    <script src="static/js/app.js" defer></script>
 </body>
 </html>
