@@ -1,6 +1,5 @@
-"""Carga del JSON original, identificación de la fotografía y revisiones."""
+"""Carga del JSON original y recuperación de las revisiones."""
 
-import hashlib
 import json
 from pathlib import Path
 from PIL import Image, ImageOps
@@ -47,35 +46,14 @@ def comprobar_entradas(ruta_json: Path, ruta_imagen: Path) -> None:
         )
 
 
-def huella_archivo(ruta: Path) -> str:
-    """Calcula una huella SHA-256 para reconocer cambios de contenido."""
+def abrir_imagen(ruta: Path) -> Image.Image:
+    """Abre la imagen corrigiendo su orientación y la convierte a RGB."""
 
-    calculo = hashlib.sha256()
+    with Image.open(ruta) as archivo:
+        imagen = ImageOps.exif_transpose(archivo).convert("RGB")
 
-    # Se lee por fragmentos para no cargar archivos grandes en memoria.
-    with ruta.open("rb") as archivo:
-        fragmento = archivo.read(1024 * 1024)
+    return imagen
 
-        while fragmento:
-            calculo.update(fragmento)
-            fragmento = archivo.read(1024 * 1024)
-
-    return calculo.hexdigest()
-
-
-def identificar_origen(ruta_json: Path, ruta_imagen: Path) -> dict:
-    """Identifica los dos archivos concretos utilizados en la revisión."""
-
-    origen = {
-        "archivo_json": ruta_json.name,
-        "archivo_imagen": ruta_imagen.name,
-        "ruta_json": str(ruta_json.resolve()),
-        "ruta_imagen": str(ruta_imagen.resolve()),
-        "huella_json": huella_archivo(ruta_json),
-        "huella_imagen": huella_archivo(ruta_imagen)
-    }
-
-    return origen
 
 def leer_revision(ruta: Path) -> dict | None:
     """Recupera una revisión y conserva una copia si el JSON está dañado."""
@@ -113,49 +91,21 @@ def leer_revision(ruta: Path) -> dict | None:
     return documento
 
 
-def elegir_revision(carpeta: Path, ruta_json: Path, origen: dict) -> Path:
-    """Separa las revisiones de documentos o imágenes diferentes."""
-
-    ruta_revision = carpeta / (ruta_json.stem + "_revisado.json")
-    revision_anterior = leer_revision(ruta_revision)
-
-    if revision_anterior is not None:
-        if revision_anterior.get("_origen") != origen:
-            # Nunca se sobrescribe una revisión antigua o sin identidad.
-            identificador = hashlib.sha256()
-            identificador.update(origen["huella_json"].encode("ascii"))
-            identificador.update(origen["huella_imagen"].encode("ascii"))
-            identificador.update(origen["ruta_json"].encode("utf-8"))
-            identificador.update(origen["ruta_imagen"].encode("utf-8"))
-            resumen = identificador.hexdigest()[:12]
-            nombre = ruta_json.stem + "_" + resumen + "_revisado.json"
-            ruta_revision = carpeta / nombre
-
-    return ruta_revision
-
-
 def preparar_documento(ruta_json: Path, ruta_imagen: Path, carpeta: Path) -> tuple[dict, Image.Image, Path]:
-    """Carga solo revisiones de la pareja JSON-imagen seleccionada."""
+    """Recupera las correcciones guardadas o crea una revisión nueva a partir del JSON y la imagen."""
 
     comprobar_entradas(ruta_json, ruta_imagen)
-    origen = identificar_origen(ruta_json, ruta_imagen)
-    ruta_revision = elegir_revision(carpeta, ruta_json, origen)
 
-    with Image.open(ruta_imagen) as archivo:
-        imagen = ImageOps.exif_transpose(archivo).convert("RGB")
-
+    ruta_revision = carpeta / (ruta_json.stem + "_revisado.json")
+    imagen = abrir_imagen(ruta_imagen)
     documento = leer_revision(ruta_revision)
 
     if documento is not None:
-        if documento.get("_origen") != origen:
-            raise ValueError("La revisión guardada corresponde a otra entrada.")
-
         print("Se han recuperado las correcciones de esta imagen y JSON.")
 
     else:
         ancho, alto = imagen.size
         documento = construir_documento(ruta_json, ancho, alto, imagen=imagen)
-        documento["_origen"] = origen
 
         print("Nueva revisión: se utilizan el JSON y la fotografía indicados.")
 

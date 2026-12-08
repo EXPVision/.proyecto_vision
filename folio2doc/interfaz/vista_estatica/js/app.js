@@ -48,14 +48,13 @@ async function iniciar() {
             throw new Error("No se pudo cargar el documento.");
         }
         documento = await respuesta.json();
-        const origen = documento._origen;
-        document.getElementById("fuentes").textContent =
-            "JSON: " + origen.archivo_json + " · Imagen: " + origen.archivo_imagen;
-
         if (documento.reconocimiento) {
             const datos = documento.reconocimiento;
-            let resumen = datos.modelo + " · " + datos.lineas + " líneas · " + datos.segundos + " s";
-            if (datos.pico !== null) {
+            let resumen = datos.modelo + " · " + datos.lineas + " líneas";
+            if (datos.segundos !== null) {                      // En la versión --mock no aparecen ni los segundos
+                resumen += " · " + datos.segundos + " s";
+            }
+            if (datos.pico !== null) {                          // ni el pico de PyTorch
                 resumen += " · Pico PyTorch " + datos.pico + " GiB";
             }
             document.getElementById("fuentes").textContent = resumen;

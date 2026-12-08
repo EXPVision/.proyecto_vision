@@ -16,10 +16,10 @@ from PIL import Image, ImageOps
 
 from folio2doc.preprocesamiento.prepocesamiento import prepocesamiento, dibujar_marco
 from folio2doc.reconocimiento.detectar_lineas import detectar_lineas, ampliar_caja
-from folio2doc.documento.reconstruccion import validar_caja
+from folio2doc.documento.reconstruccion import cargar_lineas, validar_caja
 from folio2doc.documento.generar_doc import EXPORTADORES, generar_documento
 from folio2doc.documento.edicion import actualizar_bloques, guardar_revision, guardar_json
-from folio2doc.documento.revision import preparar_documento, crear_bloques_vacios
+from folio2doc.documento.revision import abrir_imagen, comprobar_entradas, preparar_documento, crear_bloques_vacios
 
 # Directorios de la interfaz y de los resultados.
 BASE = Path(__file__).parent
@@ -57,9 +57,11 @@ bloqueo_revision = RLock()
 def registrar_revision(ruta_json: Path, ruta_imagen: Path) -> UUID:
     """Registra una transcripción existente para su revisión sin ejecutar Qwen."""
 
-    contenido, imagen, _ = preparar_documento(
-        ruta_json, ruta_imagen, resultados
-    )
+    comprobar_entradas(ruta_json, ruta_imagen)
+    imagen = abrir_imagen(ruta_imagen)
+
+    # cargar_lineas comprueba que el JSON y sus cajas son válidos para esta imagen.
+    lineas = cargar_lineas(ruta_json, imagen.width, imagen.height)
 
     documento = uuid4()
     ruta = resultados / documento.hex
@@ -73,7 +75,7 @@ def registrar_revision(ruta_json: Path, ruta_imagen: Path) -> UUID:
     # Se registra la información disponible del reconocimiento previo.
     resumen = {
         "modelo": "Reconocimiento previo",
-        "lineas": len(contenido["lineas"]),
+        "lineas": len(lineas),
         "pico": None,
         "segundos": None
     }
