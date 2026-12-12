@@ -1,4 +1,43 @@
 // Carga del documento y acciones de guardar y exportar.
+function obtenerConfiguracion() {
+    return {
+        fuente: document.getElementById("fuente-documento").value,
+        tamano_pt: Number(document.getElementById("tamano-letra").value),
+        tamano_folio: document.getElementById("tamano-folio").value,
+        numerar_paginas: document.getElementById("numerar-paginas").checked
+    };
+}
+
+function mostrarFormato() {
+    const configuracion = obtenerConfiguracion();
+    const hoja = document.getElementById("documento");
+
+    const tamanos = {
+        A3: [297, 420],
+        A4: [210, 297],
+        A5: [148, 210],
+        Carta: [215.9, 279.4]
+    };
+
+    let [ancho, alto] = tamanos[configuracion.tamano_folio];
+
+    if (documento.pagina.orientacion === "horizontal") {
+        [ancho, alto] = [alto, ancho];
+    }
+
+    hoja.style.fontFamily = configuracion.fuente;
+    hoja.style.fontSize = configuracion.tamano_pt + "pt";
+    hoja.style.width = `min(${ancho}mm, 100%)`;
+    hoja.style.minHeight = alto + "mm";
+}
+
+function cargarFormato() {
+    document.getElementById("fuente-documento").value = documento.estilo.fuente;
+    document.getElementById("tamano-letra").value = documento.estilo.tamano_pt;
+    document.getElementById("tamano-folio").value = documento.pagina.tamano;
+    document.getElementById("numerar-paginas").checked = documento.estilo.numerar_paginas ?? true;
+    mostrarFormato();
+}
 
 async function enviarCambios(ruta, datos) {
     const respuesta = await fetch(ruta, {
@@ -19,7 +58,10 @@ async function enviarCambios(ruta, datos) {
 async function guardar() {
     try {
         indicarEstado("Guardando...");
-        const resultado = await enviarCambios("guardar", { bloques: documento.bloques });
+        const resultado = await enviarCambios("guardar", {
+            bloques: documento.bloques,
+            configuracion: obtenerConfiguracion()
+        });
         indicarEstado("Guardado: " + resultado.archivo);
     } catch (error) {
         indicarEstado("Error: " + error.message);
@@ -32,7 +74,8 @@ async function exportar() {
         const formato = document.getElementById("formato").value;
         const resultado = await enviarCambios("exportar", {
             bloques: documento.bloques,
-            formato: formato
+            formato: formato,
+            configuracion: obtenerConfiguracion()
         });
         indicarEstado("Exportado: " + resultado.archivo);
         document.getElementById("archivo").hidden = false;
@@ -48,6 +91,7 @@ async function iniciar() {
             throw new Error("No se pudo cargar el documento.");
         }
         documento = await respuesta.json();
+        cargarFormato();
         if (documento.reconocimiento) {
             const datos = documento.reconocimiento;
             let resumen = datos.modelo + " · " + datos.lineas + " líneas";
@@ -93,6 +137,15 @@ window.addEventListener("beforeunload", function (evento) {
     if (cambiosPendientes) {
         evento.preventDefault();
     }
+});
+
+// Los cambios de formato se reflejan inmediatamente en el editor.
+document.querySelectorAll(".formato-documento select, .formato-documento input").forEach(selector => {
+    selector.addEventListener("change", () => {
+        if (!documento) return;
+        mostrarFormato();
+        marcarCambios();
+    });
 });
 
 iniciar();

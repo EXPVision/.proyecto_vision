@@ -3,11 +3,12 @@
 from pathlib import Path
 
 from odf.opendocument import OpenDocumentText
-from odf.style import MasterPage, PageLayout, PageLayoutProperties, ParagraphProperties, Style, TextProperties
-from odf.text import H, P
+from odf.style import (Footer, FooterStyle, HeaderFooterProperties, MasterPage, PageLayout,
+                       PageLayoutProperties, ParagraphProperties, Style, TextProperties)
+from odf.text import H, P, PageNumber
 from odf.teletype import addTextToElement
 
-from folio2doc.documento.reconstruccion import FORMATO_BLOQUES, medidas_bloque
+from folio2doc.documento.reconstruccion import FORMATO_BLOQUES, TAMANO_NUMERO_PAGINA, debe_numerar_paginas, medidas_bloque
 
 
 def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
@@ -34,8 +35,29 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
         marginleft=margen, marginright=margen
     ))
 
+    maestra = MasterPage(name="Standard", pagelayoutname=disposicion)
+
+    # El número de página va en el pie, centrado.
+    if debe_numerar_paginas(estilo):
+        espacio_pie = FooterStyle()
+        espacio_pie.addElement(HeaderFooterProperties(minheight="5mm", margintop="3mm"))
+        disposicion.addElement(espacio_pie)
+
+        estilo_numero = Style(name="NumeroPagina", family="paragraph")
+        estilo_numero.addElement(TextProperties(
+            fontfamily=estilo["fuente"], fontsize=f"{TAMANO_NUMERO_PAGINA}pt"
+        ))
+        estilo_numero.addElement(ParagraphProperties(textalign="center"))
+        odt.automaticstyles.addElement(estilo_numero)
+
+        pie = Footer()
+        numero = P(stylename=estilo_numero)
+        numero.addElement(PageNumber(selectpage="current"))
+        pie.addElement(numero)
+        maestra.addElement(pie)
+
     odt.automaticstyles.addElement(disposicion)
-    odt.masterstyles.addElement(MasterPage(name="Standard", pagelayoutname=disposicion))
+    odt.masterstyles.addElement(maestra)
 
     estilos = {}
 

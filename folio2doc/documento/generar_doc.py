@@ -7,12 +7,14 @@ from folio2doc.documento.formato_listas import marcar_listas_para_exportar
 from folio2doc.documento.formatos_salida.exportar_html import exportar_html
 from folio2doc.documento.formatos_salida.exportar_odt import exportar_odt
 from folio2doc.documento.formatos_salida.exportar_docx import exportar_docx
+from folio2doc.documento.formatos_salida.exportar_pdf import exportar_pdf
 
 # Se relaciona cada formato con su función exportadora.
 EXPORTADORES = {
     "html": exportar_html,
     "odt": exportar_odt,
-    "docx": exportar_docx
+    "docx": exportar_docx,
+    "pdf": exportar_pdf
 }
 
 # Ruta destino predeterminada

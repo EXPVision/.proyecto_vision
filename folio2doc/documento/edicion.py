@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from folio2doc.documento.reconstruccion import validar_caja
+from folio2doc.documento.reconstruccion import TAMANOS_FOLIO, validar_caja
 from folio2doc.documento.formato_listas import ESTILOS_LISTA, detectar_marcador_lista
 
 # Tipos de bloques admitidos por el editor.
@@ -14,6 +14,10 @@ TIPOS_BLOQUE = ("titulo", "subtitulo", "texto", "lista", "fecha")
 MAX_BLOQUES = 2000
 MAX_IDENTIFICADOR = 100
 MAX_TEXTO = 20000
+
+# Opciones de formato disponibles durante la edición.
+FUENTES_DISPONIBLES = ("Times New Roman", "Arial", "Courier New")
+TAMANOS_LETRA = (10, 11, 12, 14, 16)
 
 
 def asignar_identificadores(documento: dict) -> None:
@@ -35,6 +39,7 @@ def validar_bloque(nuevo: dict, indice: int) -> dict:
     tipo = nuevo.get("tipo")
     eliminado = nuevo.get("eliminado", False)
     marcador_lista = nuevo.get("marcador_lista")
+    separacion = nuevo.get("separacion_antes", False)
 
     if not isinstance(identificador, str) or len(identificador) > MAX_IDENTIFICADOR:
         raise ValueError(f"Bloque {indice + 1}: identificador no válido.")
@@ -57,10 +62,14 @@ def validar_bloque(nuevo: dict, indice: int) -> dict:
     if marcador_lista not in ESTILOS_LISTA:
         raise ValueError(f"Bloque {indice + 1}: marcador de lista desconocido.")
 
+    if not isinstance(separacion, bool):
+        raise ValueError(f"Bloque {indice + 1}: separación no válida.")
+
     # Se conservan las propiedades adicionales necesarias para las cajas manuales.
     bloque = nuevo.copy()
     bloque["eliminado"] = eliminado
     bloque["marcador_lista"] = marcador_lista
+    bloque["separacion_antes"] = separacion
 
     return bloque
 
@@ -77,8 +86,9 @@ def modificar_bloque(bloque: dict, nuevo: dict, ancho: int, alto: int) -> dict:
     cambio_tipo = bloque["tipo"] != nuevo["tipo"]
     cambio_eliminacion = bloque.get("eliminado", False) != nuevo["eliminado"]
     cambio_marcador = estilo_anterior != nuevo["marcador_lista"]
+    cambio_separacion = bloque.get("separacion_antes", False) != nuevo["separacion_antes"]
 
-    if cambio_texto or cambio_tipo or cambio_eliminacion or cambio_marcador:
+    if cambio_texto or cambio_tipo or cambio_eliminacion or cambio_marcador or cambio_separacion:
         bloque["revisada"] = True
 
     # Las cajas de Qwen siguen siendo inmutables.
@@ -94,6 +104,7 @@ def modificar_bloque(bloque: dict, nuevo: dict, ancho: int, alto: int) -> dict:
     bloque["tipo"] = nuevo["tipo"]
     bloque["eliminado"] = nuevo["eliminado"]
     bloque["marcador_lista"] = nuevo["marcador_lista"]
+    bloque["separacion_antes"] = nuevo["separacion_antes"]
 
     return bloque
 
@@ -117,7 +128,7 @@ def crear_bloque(nuevo: dict, ancho: int, alto: int) -> dict:
         "lineas_ids": [],
         "fragmento_id": 1,
         "bbox_px": caja,
-        "separacion_antes": False,
+        "separacion_antes": nuevo["separacion_antes"],
         "requiere_revision": False,
         "revisada": True,
         "eliminado": nuevo["eliminado"],
@@ -189,6 +200,39 @@ def guardar_json(datos: dict | list, ruta: Path) -> None:
 
     temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
     temporal.replace(ruta)
+
+
+def actualizar_formato(documento: dict, formato: dict) -> None:
+    """Actualiza la fuente, el tamaño de letra y las dimensiones del folio."""
+
+    fuente = formato["fuente"]
+    tamano_pt = formato["tamano_pt"]
+    tamano_folio = formato["tamano_folio"]
+    numerar_paginas = formato.get("numerar_paginas", documento["estilo"].get("numerar_paginas", True))
+
+    if not isinstance(numerar_paginas, bool):
+        raise ValueError("La opción de numeración no es válida.")
+
+    if fuente not in FUENTES_DISPONIBLES:
+        raise ValueError("Fuente no disponible.")
+
+    if tamano_pt not in TAMANOS_LETRA:
+        raise ValueError("Tamaño de letra no disponible.")
+
+    if tamano_folio not in TAMANOS_FOLIO:
+        raise ValueError("Tamaño de folio no disponible.")
+
+    ancho, alto = TAMANOS_FOLIO[tamano_folio]
+
+    if documento["pagina"]["orientacion"] == "horizontal":
+        ancho, alto = alto, ancho
+
+    documento["estilo"]["fuente"] = fuente
+    documento["estilo"]["tamano_pt"] = tamano_pt
+    documento["pagina"]["tamano"] = tamano_folio
+    documento["pagina"]["ancho_mm"] = ancho
+    documento["pagina"]["alto_mm"] = alto
+    documento["estilo"]["numerar_paginas"] = numerar_paginas
 
 
 def guardar_revision(documento: dict, ruta: Path) -> None:

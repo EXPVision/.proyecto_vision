@@ -12,9 +12,10 @@ opencv-python-headless==5.0.0.93
 Pillow==12.3.0
 numpy==2.4.6
 
-# Interfaz web y exportación a ODT
+# Interfaz web y exportación de documentos
 fastapi>=0.110
 uvicorn>=0.29
 python-multipart>=0.0.9
 odfpy>=1.4
 python-docx>=1.2.0
+reportlab==5.0.1

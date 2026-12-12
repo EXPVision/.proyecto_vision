@@ -135,6 +135,7 @@ function crearBloque(bloque) {
         bloque.eliminado = !bloque.eliminado;
         selector.disabled = bloque.eliminado;
         selectorMarcador.disabled = bloque.eliminado;
+        separacion.disabled = bloque.eliminado;
         contenedor.classList.toggle("eliminado", bloque.eliminado);
 
         if (bloque.eliminado) {
@@ -156,6 +157,28 @@ function crearBloque(bloque) {
         }
     });
 
+    // Permite corregir la separación detectada entre bloques.
+    const separacion = document.createElement("button");
+    separacion.type = "button";
+    separacion.className = "separar-bloque";
+    separacion.textContent = bloque.separacion_antes ? "Quitar espacio" : "Separar";
+    separacion.disabled = bloque.eliminado;
+    separacion.hidden = !["texto", "lista"].includes(bloque.tipo);
+
+    selector.addEventListener("change", function () {
+        separacion.hidden = !["texto", "lista"].includes(bloque.tipo);
+    });
+
+    separacion.addEventListener("click", function () {
+        bloque.separacion_antes = !bloque.separacion_antes;
+
+        contenedor.classList.toggle("separacion", bloque.separacion_antes);
+        separacion.textContent = bloque.separacion_antes ? "Quitar espacio" : "Separar";
+
+        actualizarMarcadores();
+        marcarCambios();
+    });
+
     const aviso = document.createElement("span");
     aviso.className = "aviso-caja";
 
@@ -165,6 +188,7 @@ function crearBloque(bloque) {
     acciones.appendChild(selectorMarcador);
     acciones.appendChild(aviso);
     acciones.appendChild(eliminar);
+    acciones.appendChild(separacion);
 
     const filaTexto = document.createElement("div");
     filaTexto.className = "fila-contenido";

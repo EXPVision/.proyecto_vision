@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 from uuid import uuid4
 
-from folio2doc.documento.reconstruccion import construir_documento
+from folio2doc.documento.reconstruccion import construir_documento, ESTILO_PREDETERMINADO
 from folio2doc.documento.edicion import asignar_identificadores
 
 def nombre_documento(ruta: Path) -> str:
@@ -67,18 +67,47 @@ def leer_revision(ruta: Path) -> dict | None:
             if not isinstance(contenido, dict):
                 raise ValueError("La revisión no es un documento válido.")
 
-            if not isinstance(contenido.get("bloques"), list):
-                raise ValueError("La revisión no contiene bloques válidos.")
-
+            # Se comprueban los componentes principales del documento.
             if not isinstance(contenido.get("pagina"), dict):
                 raise ValueError("La revisión no contiene una página válida.")
 
+            if not isinstance(contenido.get("estilo"), dict):
+                raise ValueError("La revisión no contiene un estilo válido.")
+
+            if not isinstance(contenido.get("lineas"), list):
+                raise ValueError("La revisión no contiene líneas válidas.")
+
+            if not isinstance(contenido.get("bloques"), list):
+                raise ValueError("La revisión no contiene bloques válidos.")
+
+            # Se comprueban los datos necesarios de la página.
+            claves_pagina = (
+                "ancho_px", "alto_px", "ancho_mm", "alto_mm",
+                "tamano", "orientacion"
+            )
+
+            if not all(clave in contenido["pagina"] for clave in claves_pagina):
+                raise ValueError("Los datos de la página están incompletos.")
+
+            # Se comprueban los campos obligatorios del estilo.
+            for clave in ESTILO_PREDETERMINADO:
+                if clave != "numerar_paginas" and clave not in contenido["estilo"]:
+                    raise ValueError("El estilo del documento está incompleto.")
+
+            # Se comprueba la estructura mínima de los bloques editables.
             for bloque in contenido["bloques"]:
                 if not isinstance(bloque, dict):
                     raise ValueError("La revisión contiene un bloque no válido.")
 
-            if not contenido["pagina"]:
-                raise ValueError("La revisión no contiene los datos de la página.")
+                if not all(clave in bloque for clave in ("tipo", "texto")):
+                    raise ValueError("La revisión contiene un bloque incompleto.")
+
+            for linea in contenido["lineas"]:
+                if not isinstance(linea, dict):
+                    raise ValueError("La revisión contiene una línea no válida.")
+
+                if not all(clave in linea for clave in ("id", "bbox_px")):
+                    raise ValueError("La revisión contiene una línea incompleta.")
 
             documento = contenido
 
