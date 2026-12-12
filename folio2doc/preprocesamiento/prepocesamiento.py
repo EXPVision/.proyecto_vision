@@ -19,6 +19,7 @@ Convenciones:
 """
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -41,6 +42,16 @@ LADO_REDUCIDO = 800
 LADO_REDUCIDO_FINO = 1000
 # puntos que se miden a lo largo de cada lado del cuadrilátero
 PUNTOS_POR_LADO = 150
+# nota (de evaluar_folio) a partir de la cual se da el folio por bueno y se dejan de probar métodos
+NOTA_DE_FOLIO_SEGURO = .85
+# el método por color solo se prueba si los otros dos no han dado un folio con al menos esta nota: es el que
+# menos veces gana y solo hace falta cuando bordes y líneas fallan o dudan
+NOTA_PARA_NO_PROBAR_COLOR = .60
+# una hoja fotografiada tiene los lados opuestos casi paralelos; por encima de estos grados de diferencia entre
+# lados opuestos (cuña) la nota se penaliza un 2 % por grado, hasta un 30 %, para preferir cuadriláteros rectos
+GRADOS_DE_CUNA_SIN_PENALIZAR = 4.0
+PENALIZACION_POR_GRADO_DE_CUNA = .02
+PENALIZACION_MAXIMA_POR_CUNA = .30
 # la luminosidad pesa la mitad que el color (a, b) al medir la distancia al color del papel: una sombra sobre el papel
 # no debe contar como fondo
 PESO_LAB = np.array([.5, 1.0, 1.0], np.float32)
@@ -175,8 +186,8 @@ def mascara_de_trazos(gris):
 # DETECCIÓN DEL FOLIO POR BORDES
 # Busca una región clara con 4 bordes: se generan muchas máscaras, se proponen cuadriláteros y se puntúan.
 # =====================================================================
-def mascaras_candidatas(array):
-    """Recibe una imagen y devuelve una lista de máscaras de "esto podría ser papel" (ningún umbral sirve para todas las fotos)."""
+def mascaras_por_brillo(array):
+    """Recibe una imagen y devuelve una lista de máscaras de "esto podría ser papel" según su brillo (ningún umbral sirve para todas las fotos)."""
     mascaras = []
 
     # 1. luminosidad, saturación y umbral de Otsu
@@ -196,33 +207,38 @@ def mascaras_candidatas(array):
         # la misma máscara pidiendo poco color: descarta fondos claros pero coloreados
         poco_color = (saturacion < 70).astype(np.uint8) * 255
         mascaras.append(clara & poco_color)
+    return mascaras
 
-    # 3. grabcut: separa primer plano y fondo usando el color
-    alto, ancho = luz.shape
+
+def mascara_grabcut(array):
+    """Recibe una imagen y devuelve la máscara de primer plano que separa GrabCut usando el color."""
+    alto, ancho = array.shape[:2]
     etiquetas = np.zeros((alto, ancho), np.uint8)
-    # semilla fija: GrabCut usa números aleatorios y así el resultado es reproducible
+    # semilla fija: GrabCut usa números aleatorios y así el resultado es reproducible (la semilla es propia de cada
+    # hilo, por eso se fija aquí dentro, en el mismo hilo que ejecuta GrabCut)
     cv2.setRNGSeed(0)
     # el rectángulo inicial deja un 4 % de margen que GrabCut da por fondo seguro; lo de dentro lo decide por color
     rectangulo = (int(.04 * ancho), int(.04 * alto), int(.92 * ancho), int(.92 * alto))
     cv2.grabCut(cv2.cvtColor(array, cv2.COLOR_RGB2BGR), etiquetas, rectangulo,
                 np.zeros((1, 65)), np.zeros((1, 65)), 5, cv2.GC_INIT_WITH_RECT)
     primer_plano = np.isin(etiquetas, (cv2.GC_FGD, cv2.GC_PR_FGD))
-    mascaras.append(primer_plano.astype(np.uint8) * 255)
-    return mascaras
+    return primer_plano.astype(np.uint8) * 255
 
 
-def ajustar_lados(cuadrilatero, contorno):
-    """Recibe un cuadrilátero y el contorno del que sale, y devuelve el cuadrilátero con cada lado ajustado a una recta."""
-    # 1. contorno denso: un punto por píxel de recorrido
-    contorno_denso = []
+def contorno_denso_de(contorno):
+    """Recibe un contorno y devuelve sus puntos con uno por píxel de recorrido (interpolados entre vértices)."""
+    tramos = []
     vertices = contorno.reshape(-1, 2).astype(np.float32)
     for inicio, fin in zip(vertices, np.roll(vertices, -1, axis=0)):
         # n puntos interpolados entre cada par de vértices (uno por píxel de recorrido)
         cantidad = max(1, int(np.linalg.norm(fin - inicio)))
-        contorno_denso.extend(inicio + (fin - inicio) * (np.arange(cantidad) / cantidad)[:, None])
-    contorno_denso = np.float32(contorno_denso)
+        tramos.append(inicio + (fin - inicio) * (np.arange(cantidad) / cantidad)[:, None])
+    return np.float32(np.concatenate(tramos))
 
-    # 2. recta robusta por los puntos del contorno cercanos a cada lado
+
+def ajustar_lados(cuadrilatero, contorno_denso):
+    """Recibe un cuadrilátero y el contorno denso del que sale, y devuelve el cuadrilátero con cada lado ajustado a una recta."""
+    # 1. recta robusta por los puntos del contorno cercanos a cada lado
     rectas = []
     faltan_puntos = False
     for i in range(4):
@@ -245,7 +261,7 @@ def ajustar_lados(cuadrilatero, contorno):
         vx, vy, x, y = cv2.fitLine(puntos_cercanos, cv2.DIST_HUBER, 0, .01, .01).ravel()
         rectas.append((np.array([x, y]), np.array([vx, vy])))
 
-    # 3. las nuevas esquinas son los cortes de rectas contiguas
+    # 2. las nuevas esquinas son los cortes de rectas contiguas
     resultado = cuadrilatero
     if not faltan_puntos:
         nuevas = cortar_rectas(rectas)
@@ -450,19 +466,40 @@ def candidatos_de_contorno(contorno, ancho, alto):
     casco = cv2.convexHull(contorno)
     perimetro = cv2.arcLength(casco, True)
     candidatos = []
+    # el contorno denso es el mismo para todas las aproximaciones: se calcula una sola vez
+    contorno_denso = contorno_denso_de(contorno)
 
     # aproximaciones del casco con varias tolerancias de simplificación: la buena depende de lo redondeadas que estén
     # las esquinas
     for factor in (.01, .02, .03, .045, .06):
         aproximado = cv2.approxPolyDP(casco, factor * perimetro, True)
         if len(aproximado) == 4:
-            candidatos.append(ajustar_lados(ordenar_esquinas(aproximado), contorno))
+            candidatos.append(ajustar_lados(ordenar_esquinas(aproximado), contorno_denso))
 
     # cuadrilátero formado por los 4 lados reales más largos del casco
     por_lados = cuadrilatero_por_lados(casco, ancho, alto)
     if por_lados is not None:
         candidatos.append(ordenar_esquinas(por_lados))
     return candidatos
+
+
+def mejor_cuadrilatero_de_mascaras(mascaras, relajado, bordes, mejor, mejor_puntuacion):
+    """Recibe máscaras, el modo de puntuación y el mejor candidato hasta ahora, y devuelve (mejor candidato, su puntuación) tras probar esas máscaras."""
+    alto, ancho = bordes.shape
+    for mascara in mascaras:
+        for tamano_apertura in (5, 13):
+            for contorno in contornos_de_mascara(mascara, tamano_apertura):
+                # un folio ocupa al menos el 25 % de la foto
+                es_demasiado_pequeno = cv2.contourArea(contorno) < .25 * alto * ancho
+                if es_demasiado_pequeno:
+                    continue
+
+                # candidatos de este contorno: nos quedamos con el mejor puntuado
+                for candidato in candidatos_de_contorno(contorno, ancho, alto):
+                    puntuacion = puntuar(candidato, contorno, bordes, relajado)
+                    if puntuacion > mejor_puntuacion:
+                        mejor, mejor_puntuacion = candidato, puntuacion
+    return mejor, mejor_puntuacion
 
 
 def detectar_por_bordes(array):
@@ -475,27 +512,22 @@ def detectar_por_bordes(array):
     # desviaciones al comprobar si un lado cae sobre un borde
     bordes = cv2.dilate(cv2.Canny(gris, 20, 60), np.ones((7, 7), np.uint8))
 
-    # 2. se prueban muchas máscaras; primero se exige folio completo y, si no hay, folio parcial
-    mascaras = mascaras_candidatas(reducida)
-    mejor, mejor_puntuacion = None, 0.0
-    for relajado in (False, True):
-        # si el modo estricto ya dio un resultado fiable (nota >= 0,45) no se prueba el relajado
-        resultado_fiable = mejor is not None and mejor_puntuacion >= .45
-        if resultado_fiable:
-            break
-        for mascara in mascaras:
-            for tamano_apertura in (5, 13):
-                for contorno in contornos_de_mascara(mascara, tamano_apertura):
-                    # un folio ocupa al menos el 25 % de la foto
-                    es_demasiado_pequeno = cv2.contourArea(contorno) < .25 * alto * ancho
-                    if es_demasiado_pequeno:
-                        continue
+    # 2. GrabCut es con diferencia lo más lento: se lanza en otro hilo (OpenCV libera el hilo principal mientras
+    # trabaja) y mientras tanto se prueban las máscaras por brillo; la máscara de GrabCut se prueba la última, igual
+    # que si todo fuera en orden, así que el resultado es el mismo
+    with ThreadPoolExecutor(max_workers=1) as hilo:
+        espera_de_grabcut = hilo.submit(mascara_grabcut, reducida)
+        mascaras = mascaras_por_brillo(reducida)
 
-                    # 3. candidatos de este contorno y nos quedamos con el mejor puntuado
-                    for candidato in candidatos_de_contorno(contorno, ancho, alto):
-                        puntuacion = puntuar(candidato, contorno, bordes, relajado)
-                        if puntuacion > mejor_puntuacion:
-                            mejor, mejor_puntuacion = candidato, puntuacion
+        # 3. primero se exige folio completo y, si no hay, folio parcial
+        mejor, mejor_puntuacion = mejor_cuadrilatero_de_mascaras(mascaras, False, bordes, None, 0.0)
+        mascaras.append(espera_de_grabcut.result())
+    mejor, mejor_puntuacion = mejor_cuadrilatero_de_mascaras(mascaras[-1:], False, bordes, mejor, mejor_puntuacion)
+
+    # si el modo estricto ya dio un resultado fiable (nota >= 0,45) no se prueba el relajado
+    resultado_fiable = mejor is not None and mejor_puntuacion >= .45
+    if not resultado_fiable:
+        mejor, mejor_puntuacion = mejor_cuadrilatero_de_mascaras(mascaras, True, bordes, mejor, mejor_puntuacion)
 
     # 4. si es fiable, se recoloca el lado más débil y se devuelve a tamaño original; por debajo de 0,45 es
     # preferible no detectar nada (y probar el siguiente método) que recortar mal
@@ -1351,14 +1383,38 @@ def forzar_marco(cuadrilatero, array):
     return resultado
 
 
+def grados_entre_lados_opuestos(cuadrilatero):
+    """Recibe un cuadrilátero y devuelve el mayor ángulo (en grados) entre dos lados opuestos: 0 si son paralelos."""
+    mayor_angulo = 0.0
+    for i in range(2):
+        direccion_a = cuadrilatero[(i + 1) % 4] - cuadrilatero[i]
+        direccion_b = cuadrilatero[(i + 3) % 4] - cuadrilatero[i + 2]
+        coseno = abs(direccion_a @ direccion_b) / (np.linalg.norm(direccion_a) * np.linalg.norm(direccion_b))
+        mayor_angulo = max(mayor_angulo, float(np.degrees(np.arccos(np.clip(coseno, 0, 1)))))
+    return mayor_angulo
+
+
+def nota_con_penalizacion_de_cuna(cuadrilatero, array):
+    """Recibe un cuadrilátero y la imagen, y devuelve su nota de evaluar_folio rebajada si tiene forma de cuña."""
+    nota = evaluar_folio(cuadrilatero, array)
+    grados = grados_entre_lados_opuestos(np.asarray(cuadrilatero, np.float64))
+    exceso = max(0.0, grados - GRADOS_DE_CUNA_SIN_PENALIZAR)
+    penalizacion = min(PENALIZACION_MAXIMA_POR_CUNA, exceso * PENALIZACION_POR_GRADO_DE_CUNA)
+    return nota * (1 - penalizacion)
+
+
 def detectar_folio(imagen):
     """Recibe una imagen y devuelve las 4 esquinas del folio (sup-izq, sup-der, inf-der, inf-izq) o None si no lo encuentra."""
     array = np.array(imagen)
 
     # 1. cada método propone un cuadrilátero y se elige el que mejor parece el borde de un folio (se prueba por
-    # bordes, por líneas rectas y por color; si el primero ya es muy bueno no se siguen probando)
+    # bordes, por líneas rectas y por color; si ya hay un folio muy bueno no se siguen probando, y el color solo
+    # se prueba si los otros dos no han dado un folio claro)
     mejor, mejor_nota, primero = None, 0.0, None
     for metodo in (detectar_por_bordes, detectar_por_lineas, detectar_por_color):
+        es_color = metodo is detectar_por_color
+        if es_color and mejor_nota >= NOTA_PARA_NO_PROBAR_COLOR:
+            continue
         propuesta = metodo(array)
         if propuesta is None:
             continue
@@ -1369,11 +1425,13 @@ def detectar_folio(imagen):
         forzada = forzar_marco(propuesta, array)
         if forzada is not None:
             variantes.append(forzada)
+        # la nota baja si el cuadrilátero tiene forma de cuña (lados opuestos que no son casi paralelos): entre dos
+        # candidatos parecidos gana el de lados rectos
         for variante in variantes:
-            nota = evaluar_folio(variante, array)
+            nota = nota_con_penalizacion_de_cuna(variante, array)
             if nota > mejor_nota:
                 mejor, mejor_nota = variante, nota
-        if mejor_nota >= .85:
+        if mejor_nota >= NOTA_DE_FOLIO_SEGURO:
             break
 
     # si ninguno convence se usa el primero que apareció (la nota es exigente y algunos folios reales con poco
@@ -1580,6 +1638,39 @@ def realzar_texto(imagen):
 # =====================================================================
 # FUNCIONES PÚBLICAS
 # =====================================================================
+def esquinas_manuales_validas(esquinas, ancho, alto):
+    """Recibe 4 esquinas indicadas a mano y el tamaño de la foto, y devuelve las esquinas ordenadas (ValueError si no sirven)."""
+    # 1. se aceptan listas, tuplas o arrays de 4 puntos (x, y) y también diccionarios {"x": ..., "y": ...}, que es
+    # como suele enviarlas una interfaz web; las coordenadas son píxeles de la foto ya girada por EXIF, igual que
+    # las que devuelve esta misma función
+    puntos = []
+    for esquina in esquinas:
+        if isinstance(esquina, dict):
+            puntos.append((esquina["x"], esquina["y"]))
+        else:
+            puntos.append(tuple(esquina))
+    try:
+        puntos = np.asarray(puntos, np.float32)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Las esquinas indicadas deben ser números (x, y).") from error
+    tiene_forma_correcta = puntos.shape == (4, 2)
+    if not tiene_forma_correcta:
+        raise ValueError("Hacen falta exactamente 4 esquinas, cada una con (x, y).")
+    if not np.isfinite(puntos).all():
+        raise ValueError("Las esquinas indicadas no son números válidos.")
+
+    # 2. se ordenan y se comprueba que forman un cuadrilátero convexo con área y que algo cae dentro de la foto;
+    # un cuadrilátero cruzado o plano daría una imagen enderezada sin sentido
+    ordenadas = ordenar_esquinas(puntos)
+    es_convexo = cv2.isContourConvex(ordenadas)
+    area = abs(cv2.contourArea(ordenadas))
+    hay_area_en_la_foto = (ordenadas[:, 0].max() > 0 and ordenadas[:, 1].max() > 0
+                           and ordenadas[:, 0].min() < ancho and ordenadas[:, 1].min() < alto)
+    if not es_convexo or area < 100 or not hay_area_en_la_foto:
+        raise ValueError("Las esquinas indicadas no forman un folio válido (deben ser un cuadrilátero convexo).")
+    return ordenadas
+
+
 def prepocesamiento(imagen, esquinas=None, realzar=True):
     """Recibe una foto de un folio y devuelve (imagen preprocesada para Qwen, esquinas del folio o None)."""
     # 1. orientación EXIF y paso a RGB (las zonas transparentes se rellenan de blanco)
@@ -1594,7 +1685,7 @@ def prepocesamiento(imagen, esquinas=None, realzar=True):
     # 2. localiza el folio (o usa las esquinas indicadas a mano: sup-izq, sup-der, inf-der, inf-izq); las esquinas
     # pasadas a mano tienen prioridad y se omite toda la detección
     if esquinas is not None:
-        esquinas = ordenar_esquinas(esquinas)
+        esquinas = esquinas_manuales_validas(esquinas, imagen.width, imagen.height)
     else:
         esquinas = detectar_folio(imagen)
 
