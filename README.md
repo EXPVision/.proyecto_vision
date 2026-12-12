@@ -1,6 +1,6 @@
 # Folio2Doc
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/EXPVision/.proyecto_vision)
+[![DeepWiki](https://img.shields.io/badge/DeepWiki-Documentación-2563eb?style=flat)](https://deepwiki.com/EXPVision/.proyecto_vision)
 
 Proyecto de Visión por Computador orientado a la digitalización de documentos manuscritos a partir de fotografías.
 
