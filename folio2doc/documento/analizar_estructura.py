@@ -1,9 +1,10 @@
 """Analiza la organización del texto reconocido en la fotografía."""
 
+import re
+from statistics import median
+
 import cv2 as cv
 import numpy as np
-import re                                   # Expresiones regulares
-from statistics import median
 
 from folio2doc.documento.formato_listas import tiene_marcador_lista
 
@@ -124,7 +125,7 @@ def tiene_subrayado(imagen, caja: list) -> bool:
     return subrayado
 
 
-def calcular_altura_tipica(lineas:list) -> float:
+def calcular_altura_tipica(lineas: list) -> float:
     """Devuelve el alto que suelen tener las cajas del folio."""
 
     alturas = []
@@ -254,7 +255,7 @@ def crear_bloques_fragmento(tipo: str, texto: str, linea: dict, indice_fragmento
             "texto": fecha,
             "lineas_ids": [linea["id"]],
             "fragmento_id": indice_fragmento + 1,
-            "separacion_antes": separado_antes,     # El SEPARACION_EXTRA se aplica a la fecha (si no se encuentra al inicio del texto)
+            "separacion_antes": separado_antes,
             "requiere_revision": True
         })
 
@@ -358,7 +359,7 @@ def analizar_estructura(lineas: list, imagen=None) -> list:
                 separacion_antes,
                 separacion_despues,
                 altura_tipica,
-                sangria,    # Ayuda a identificar listas
+                sangria,
                 imagen
             ))
 

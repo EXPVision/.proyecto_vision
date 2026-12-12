@@ -37,6 +37,67 @@ function unirConAnterior(contenedor) {
     marcarCambios();
 }
 
+function costesEdicion(origen, destino) {
+    let costes = Array.from({ length: destino.length + 1 }, (_, indice) => indice);
+    for (let i = 0; i < origen.length; i++) {
+        let diagonal = costes[0]++;
+        for (let j = 0; j < destino.length; j++) {
+            const anterior = costes[j + 1];
+            costes[j + 1] = Math.min(anterior + 1, costes[j] + 1,
+                diagonal + (origen[i] === destino[j] ? 0 : 1));
+            diagonal = anterior;
+        }
+    }
+    return costes;
+}
+
+function repartirTextoUnido(operacion, texto, textoAbsorbido) {
+    const original = Array.from(operacion.texto_unido);
+    const corregido = Array.from(texto);
+    const frontera = Array.from(operacion.texto_anterior.trim()).length;
+
+    if (texto === operacion.texto_unido) {
+        return [operacion.texto_anterior, textoAbsorbido];
+    }
+
+    let inicio = 0;
+    while (inicio < frontera && original[inicio] === corregido[inicio]) {
+        inicio++;
+    }
+    let fin = 0;
+    while (fin < original.length - frontera && fin < corregido.length - inicio &&
+           original[original.length - 1 - fin] === corregido[corregido.length - 1 - fin]) {
+        fin++;
+    }
+    const zona = corregido.slice(inicio, corregido.length - fin);
+    const izquierda = original.slice(inicio, frontera);
+    const derecha = original.slice(frontera, original.length - fin);
+    const proporcion = izquierda.length / Math.max(1, izquierda.length + derecha.length);
+    const estimado = proporcion * zona.length;
+    // Se acota el coste de alinear reescrituras extensas.
+    const alinear = original.length - inicio - fin > 0 &&
+        zona.length * (izquierda.length + derecha.length) <= 4000000;
+    const antes = alinear ? costesEdicion(izquierda, zona) : null;
+    const despues = alinear ? costesEdicion(derecha.reverse(), zona.slice().reverse()) : null;
+    let mejorCoste = Infinity;
+    let mejorDistancia = Infinity;
+    let corte = 0;
+    for (let i = 0; i <= zona.length; i++) {
+        const absoluto = inicio + i;
+        const entrePalabras = absoluto === 0 || absoluto === corregido.length ||
+            /\s/.test(corregido[absoluto - 1]) || /\s/.test(corregido[absoluto]);
+        const coste = alinear ? antes[i] + despues[zona.length - i] : 0;
+        const distancia = Math.abs(i - estimado);
+        if (entrePalabras && (coste < mejorCoste || (coste === mejorCoste && distancia < mejorDistancia))) {
+            mejorCoste = coste;
+            mejorDistancia = distancia;
+            corte = i;
+        }
+    }
+    const indice = inicio + (mejorCoste === Infinity ? Math.round(estimado) : corte);
+    return [corregido.slice(0, indice).join(""), corregido.slice(indice).join("")];
+}
+
 function deshacerUnion(contenedor) {
     const superior = contenedor.bloqueDatos;
     const operacion = superior.uniones?.at(-1);
@@ -52,24 +113,7 @@ function deshacerUnion(contenedor) {
     }
 
     const restaurado = anterior.bloqueDatos;
-    let textoSuperior = operacion.texto_anterior;
-    let textoRestaurado = restaurado.texto;
-    if (superior.texto !== operacion.texto_unido) {
-        textoSuperior = window.prompt(
-            "El texto se corrigió después de unir. Indica qué texto corregido debe quedar en el bloque superior. Cancela para mantener la unión.",
-            superior.texto
-        );
-        if (textoSuperior === null) {
-            return;
-        }
-        textoRestaurado = window.prompt(
-            "Indica el texto del bloque que se restaura. El contenido original era: " + restaurado.texto,
-            ""
-        );
-        if (textoRestaurado === null) {
-            return;
-        }
-    }
+    const [textoSuperior, textoRestaurado] = repartirTextoUnido(operacion, superior.texto, restaurado.texto);
 
     superior.uniones.pop();
     superior.texto = textoSuperior;
@@ -83,15 +127,15 @@ function deshacerUnion(contenedor) {
         }
     }
 
-    const actualizado = crearBloque(superior);
+    const actualizado = crearBloque(superior, false);
     contenedor.replaceWith(actualizado);
-    anterior.replaceWith(crearBloque(restaurado));
+    anterior.replaceWith(crearBloque(restaurado, false));
     actualizarVisibilidad();
     mostrarRegion(superior, actualizado);
     marcarCambios();
 }
 
-function crearBloque(bloque) {
+function crearBloque(bloque, limpiarLista = true) {
     const contenedor = document.createElement("div");
     contenedor.className = "bloque " + bloque.tipo;
     contenedor.bloqueDatos = bloque;
@@ -101,7 +145,7 @@ function crearBloque(bloque) {
         bloque.marcador_lista = detectarEstiloLista(bloque.texto);
     }
 
-    if (bloque.tipo == "lista") {
+    if (limpiarLista && bloque.tipo == "lista") {
         bloque.texto = limpiarPrefijoLista(bloque.texto);
     }
 

@@ -1,26 +1,25 @@
 """Conecta las rutas con las funciones del programa."""
 
-import time
 import json
 import shutil
-import cv2 as cv
-import numpy as np
+import time
 from pathlib import Path
 from threading import RLock
 from uuid import UUID, uuid4
 
-# FasAPI define y gestiona las rutas
-from fastapi import FastAPI, File, HTTPException, UploadFile, Body
+import cv2 as cv
+import numpy as np
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
-from folio2doc.preprocesamiento.prepocesamiento import prepocesamiento, dibujar_marco
-from folio2doc.reconocimiento.detectar_lineas import detectar_lineas, ampliar_caja
-from folio2doc.documento.reconstruccion import cargar_lineas, validar_caja
+from folio2doc.documento.edicion import actualizar_bloques, actualizar_formato, guardar_json, guardar_revision
 from folio2doc.documento.generar_doc import EXPORTADORES, generar_documento
-from folio2doc.documento.edicion import actualizar_bloques, actualizar_formato, guardar_revision, guardar_json
-from folio2doc.documento.revision import abrir_imagen, comprobar_entradas, preparar_documento, crear_bloques_vacios
+from folio2doc.documento.reconstruccion import cargar_lineas, validar_caja
+from folio2doc.documento.revision import abrir_imagen, comprobar_entradas, crear_bloques_vacios, preparar_documento
+from folio2doc.preprocesamiento.prepocesamiento import dibujar_marco, prepocesamiento
+from folio2doc.reconocimiento.detectar_lineas import ampliar_caja, detectar_lineas
 
 # Directorios de la interfaz y de los resultados.
 BASE = Path(__file__).parent
@@ -536,6 +535,16 @@ def imagen_revision(documento: UUID):
     return FileResponse(ruta / "revision.png")
 
 
+def obtener_exportacion(ruta: Path) -> Path | None:
+    """Localiza la última exportación si el archivo sigue disponible."""
+    registro = ruta / "ultima_salida.txt"
+    if not registro.is_file():
+        return None
+
+    archivo = ruta / registro.read_text(encoding="utf-8")
+    return archivo if archivo.is_file() else None
+
+
 @app.get("/documentos/{documento}/datos")
 def datos(documento: UUID) -> dict:
     """Obtiene los datos necesarios para mostrar el editor."""
@@ -549,6 +558,7 @@ def datos(documento: UUID) -> dict:
         )
 
         contenido["formatos"] = list(EXPORTADORES)
+        contenido["exportacion_disponible"] = obtener_exportacion(ruta) is not None
 
     return contenido
 
@@ -607,15 +617,9 @@ def descargar(documento: UUID) -> FileResponse:
     ruta = carpeta(documento)
 
     with bloqueo_revision:
-        registro = ruta / "ultima_salida.txt"
-
-        if not registro.exists():
+        archivo = obtener_exportacion(ruta)
+        if archivo is None:
             raise HTTPException(404, "Primero exporta el documento.")
-
-        archivo = ruta / registro.read_text(encoding="utf-8")
-
-        if not archivo.is_file():
-            raise HTTPException(404, "No se encuentra el archivo exportado.")
 
         respuesta = FileResponse(archivo, filename=archivo.name)
 

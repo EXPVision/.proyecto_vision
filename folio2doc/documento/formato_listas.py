@@ -4,6 +4,7 @@ import re
 from copy import deepcopy
 
 ESTILOS_LISTA = ("guion", "punto", "estrella", "numero", "letra", "flecha", "check")
+ANCHO_MARCADOR_EM = 1.8
 MARCADORES_FIJOS = {
     "guion": "-", "punto": "•", "estrella": "★",
     "flecha": "→", "check": "✓"
@@ -52,12 +53,13 @@ def limpiar_marcador_lista(texto: str) -> str:
     return limpio
 
 
-def marcar_listas_para_exportar(bloques: list) -> list:
-    """Construye una copia de los bloques con los marcadores de lista visibles."""
+def preparar_listas(bloques: list, marcadores_texto: bool = False) -> list:
+    """Prepara los grupos y retira los prefijos de la transcripción."""
 
     marcados = []
     estilo_anterior = ""
     consecutivo = 0
+    grupo = 0
 
     for bloque in bloques:
         copia = deepcopy(bloque)    # Se copia para no afectar al bloque original.
@@ -75,13 +77,14 @@ def marcar_listas_para_exportar(bloques: list) -> list:
             # Se reinicia el contador si se cambia el estilo o si se empieza otro bloque.
             if estilo != estilo_anterior or copia.get("separacion_antes", False):
                 consecutivo = 0
+                grupo += 1
 
             consecutivo += 1    # Y la nueva lista empieza a reiniciar su cuenta
 
             if estilo == "numero":
                 marcador = str(consecutivo) + "."
             elif estilo == "letra":
-                numero = consecutivo    # Convierte 1 a 'a', 2 a 'b0 y así sucesivamente.
+                numero = consecutivo    # Convierte 1 en 'a', 2 en 'b' y así sucesivamente.
                 letras = ""
 
                 while numero > 0:
@@ -94,7 +97,9 @@ def marcar_listas_para_exportar(bloques: list) -> list:
                 marcador = MARCADORES_FIJOS[estilo]
 
             texto_limpio = limpiar_marcador_lista(copia["texto"])
-            copia["texto"] = marcador + " " + texto_limpio
+            copia["texto"] = marcador + " " + texto_limpio if marcadores_texto else texto_limpio
+            copia["marcador_lista"] = estilo
+            copia["grupo_lista"] = grupo
             estilo_anterior = estilo
         else:
             consecutivo = 0

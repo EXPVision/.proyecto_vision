@@ -87,7 +87,7 @@ def medidas_bloque(tipo: str, separacion: bool, estilo: dict) -> dict:
     return medidas
 
 
-# Función común para validad las cajas
+# Función común para validar las cajas.
 def validar_caja(caja: list[int | float], ancho: int, alto: int) -> list[int]:
     """Comprueba que una caja cabe en la imagen y la devuelve en píxeles enteros."""
 

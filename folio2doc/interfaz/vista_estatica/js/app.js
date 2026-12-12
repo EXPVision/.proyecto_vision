@@ -40,19 +40,29 @@ function cargarFormato() {
 }
 
 async function enviarCambios(ruta, datos) {
-    const respuesta = await fetch(ruta, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(datos)
-    });
-    const resultado = await respuesta.json();
+    const columnas = document.querySelector(".columnas");
+    const controles = ["anadir", "guardar", "formato", "exportar"].map(id => document.getElementById(id));
+    document.getElementById("archivo").hidden = true;
+    columnas.inert = true;
+    controles.forEach(control => { control.disabled = true; });
+    try {
+        const respuesta = await fetch(ruta, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(datos)
+        });
+        const resultado = await respuesta.json();
 
-    if (!respuesta.ok) {
-        throw new Error(resultado.error);
+        if (!respuesta.ok) {
+            throw new Error(resultado.error);
+        }
+
+        cambiosPendientes = false;
+        return resultado;
+    } finally {
+        columnas.inert = false;
+        controles.forEach(control => { control.disabled = false; });
     }
-
-    cambiosPendientes = false;
-    return resultado;
 }
 
 async function guardar() {
@@ -120,6 +130,7 @@ async function iniciar() {
         }
 
         indicarEstado("Documento listo para revisar");
+        document.getElementById("archivo").hidden = !documento.exportacion_disponible;
     } catch (error) {
         indicarEstado("Error al cargar: " + error.message);
     }

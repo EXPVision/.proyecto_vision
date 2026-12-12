@@ -3,6 +3,7 @@
 from html import escape
 from pathlib import Path
 
+from folio2doc.documento.formato_listas import ANCHO_MARCADOR_EM, MARCADORES_FIJOS
 from folio2doc.documento.reconstruccion import FORMATO_BLOQUES, medidas_bloque
 
 
@@ -72,12 +73,24 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
     margen_mm = estilo["margen_mm"]
     
     elementos = []
+    grupo_actual = None
+    etiqueta_lista = None
 
     # Cada bloque se escribe con la etiqueta HTML que le corresponde según su tipo.
     for bloque in documento["bloques"]:
         # escape() evita que el texto reconocido se interprete como código HTML (<, >, %, etc.).
         texto = escape(bloque["texto"])
         tipo = bloque["tipo"]
+        grupo = bloque.get("grupo_lista")
+        if grupo != grupo_actual:
+            if etiqueta_lista is not None:
+                elementos.append(f"</{etiqueta_lista}>")
+            etiqueta_lista = None
+            grupo_actual = grupo
+            if grupo is not None:
+                marcador = bloque["marcador_lista"]
+                etiqueta_lista = "ol" if marcador in ("numero", "letra") else "ul"
+                elementos.append(f'<{etiqueta_lista} class="grupo-lista {marcador}">')
 
         separacion = ""
 
@@ -94,17 +107,25 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
             elementos.append(f'<div class="fecha{separacion}">{texto}</div>')
 
         elif tipo == "lista":
-            elementos.append(f'<div class="lista{separacion}">{texto}</div>')
+            elementos.append(f'<li class="lista{separacion}">{texto}</li>')
 
         else:
             elementos.append(f'<div class="texto{separacion}">{texto}</div>')
 
+
+    if etiqueta_lista is not None:
+        elementos.append(f"</{etiqueta_lista}>")
 
     # Se unen los bloques para formar el contenido de la página.
     contenido = "\n".join(elementos)
 
     # Se generan los estilos (reglas) utilizando la configuración común.
     css_bloques = generar_css_bloques(estilo)
+    css_marcadores = "\n".join(
+        f'.grupo-lista.{nombre} > li::marker {{ content: "{simbolo}\\00a0"; }}'
+        for nombre, simbolo in MARCADORES_FIJOS.items()
+    )
+    sangria = medidas_bloque("lista", False, estilo)["sangria"]
 
     # Se prepara el HTML y sus estilos visuales.
     # Las llaves dobles {{ }} permiten escribir CSS dentro de una f-string.
@@ -156,6 +177,17 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
 
      /* Estilos generados a partir de la configuración común. */
     {css_bloques}
+
+    .grupo-lista {{
+        margin: 0 0 0 {sangria:g}pt;
+        padding-inline-start: {ANCHO_MARCADOR_EM:g}em;
+        list-style-position: outside;
+    }}
+    .grupo-lista > li.lista,
+    .grupo-lista > li.lista.separacion {{ margin-inline-start: 0; }}
+    .grupo-lista.letra {{ list-style-type: lower-alpha; }}
+    .grupo-lista.letra > li::marker {{ content: counter(list-item, lower-alpha) ") "; }}
+    {css_marcadores}
 
     /* Al imprimir, desaparecen el fondo gris y la sombra. */
     @media print {{

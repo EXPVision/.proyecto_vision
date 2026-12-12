@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from folio2doc.documento.formato_listas import marcar_listas_para_exportar
+from folio2doc.documento.formato_listas import preparar_listas
 
 from folio2doc.documento.formatos_salida.exportar_html import exportar_html
 from folio2doc.documento.formatos_salida.exportar_odt import exportar_odt
@@ -34,14 +34,14 @@ def quitar_bloques_eliminados(bloques: list) -> list:
     return activos
 
 
-def preparar_para_exportar(documento: dict) -> dict:
+def preparar_para_exportar(documento: dict, marcadores_texto: bool = True) -> dict:
     """Devuelve una copia del documento lista para los exportadores, sin tocar el original."""
 
     bloques_activos = quitar_bloques_eliminados(documento["bloques"])
 
     # dict(): copia el diccionario para cambiar sus bloques sin modificar el original.
     preparado = dict(documento)
-    preparado["bloques"] = marcar_listas_para_exportar(bloques_activos)
+    preparado["bloques"] = preparar_listas(bloques_activos, marcadores_texto)
 
     return preparado
 
@@ -64,8 +64,7 @@ def generar_documento(documento: dict, formato: str = "html", ruta_salida: str |
     else:
         ruta_salida = Path(ruta_salida)
 
-    # Todos los formatos reciben los mismos bloques: sin eliminados y con marcadores de lista.
-    documento_preparado = preparar_para_exportar(documento)
+    documento_preparado = preparar_para_exportar(documento, marcadores_texto=formato == "pdf")
 
     # Se ejecuta la función correspondiente al formato seleccionado.
     ruta_generada = EXPORTADORES[formato](documento_preparado, ruta_salida)
