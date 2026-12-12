@@ -6,8 +6,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from detectar_lineas import dibujar_cajas
-from transcripcion_qwen import cargar_modelo, reconocer_folio
+from folio2doc.reconocimiento.detectar_lineas import dibujar_cajas
+from folio2doc.reconocimiento.transcripcion_qwen import cargar_modelo, reconocer_folio
 
 
 ap = argparse.ArgumentParser()
