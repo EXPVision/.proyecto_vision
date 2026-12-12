@@ -19,9 +19,11 @@ function actualizarVisibilidad() {
     let primerVisible = true;
 
     for (const contenedor of contenedores) {
-        const eliminado = contenedor.bloqueDatos.eliminado;
+        const { eliminado, unido_a: unidoA } = contenedor.bloqueDatos;
+        contenedor.querySelector(".unir-bloque").hidden = eliminado || primerVisible;
+        contenedor.querySelector(".deshacer-union").hidden = eliminado || !contenedor.bloqueDatos.uniones?.length;
 
-        if (eliminado && !mostrar) {
+        if (unidoA || (eliminado && !mostrar)) {
             contenedor.hidden = true;
         } else {
             contenedor.hidden = false;

@@ -224,6 +224,10 @@ button:disabled {
 .bloque:focus-within .tipo {
   opacity: 1;
 }
+.contenido,
+.lista .marcador-visual {
+  font-size: inherit;
+}
 .contenido {
   outline: none;
   white-space: pre-wrap;
@@ -256,12 +260,8 @@ button:disabled {
     text-align: right;
     margin-bottom: 0.3em;
 }
-.texto .contenido, .lista .contenido {
-    font-size: 1em;
-}
 .lista .marcador-visual {
     display: inline-block;
-    font-size: 1em;
 }
 .texto.separacion, .lista.separacion {
     margin-top: 0.8em;
@@ -358,13 +358,17 @@ button:disabled {
     align-items: center;
     gap: 5px;
 }
-.separar-bloque {
+.separar-bloque,
+.unir-bloque,
+.deshacer-union {
     background: transparent;
     color: #536171;
     border: 1px solid transparent;
     padding: 3px 7px;
     font: 11px system-ui, sans-serif;
 }
-.separar-bloque:hover {
+.separar-bloque:hover,
+.unir-bloque:hover,
+.deshacer-union:hover {
     background: #e8ebef;
 }

@@ -40,6 +40,8 @@ def validar_bloque(nuevo: dict, indice: int) -> dict:
     eliminado = nuevo.get("eliminado", False)
     marcador_lista = nuevo.get("marcador_lista")
     separacion = nuevo.get("separacion_antes", False)
+    unido_a = nuevo.get("unido_a")
+    uniones = nuevo.get("uniones", [])
 
     if not isinstance(identificador, str) or len(identificador) > MAX_IDENTIFICADOR:
         raise ValueError(f"Bloque {indice + 1}: identificador no válido.")
@@ -65,11 +67,35 @@ def validar_bloque(nuevo: dict, indice: int) -> dict:
     if not isinstance(separacion, bool):
         raise ValueError(f"Bloque {indice + 1}: separación no válida.")
 
+    if unido_a is not None and (
+        not isinstance(unido_a, str) or not unido_a or len(unido_a) > MAX_IDENTIFICADOR
+        or unido_a == identificador or not eliminado
+    ):
+        raise ValueError(f"Bloque {indice + 1}: unión no válida.")
+
+    if not isinstance(uniones, list) or len(uniones) > MAX_BLOQUES:
+        raise ValueError(f"Bloque {indice + 1}: historial de uniones no válido.")
+
+    for operacion in uniones:
+        if (
+            not isinstance(operacion, dict)
+            or not isinstance(operacion.get("absorbido"), str)
+            or not isinstance(operacion.get("fragmentos"), list)
+            or len(operacion["fragmentos"]) > MAX_BLOQUES
+            or not all(isinstance(fragmento, str) for fragmento in operacion["fragmentos"])
+            or not all(
+                isinstance(operacion.get(clave), str) and len(operacion[clave]) <= MAX_TEXTO
+                for clave in ("texto_anterior", "texto_unido")
+            )
+        ):
+            raise ValueError(f"Bloque {indice + 1}: operación de unión no válida.")
+
     # Se conservan las propiedades adicionales necesarias para las cajas manuales.
     bloque = nuevo.copy()
     bloque["eliminado"] = eliminado
     bloque["marcador_lista"] = marcador_lista
     bloque["separacion_antes"] = separacion
+    bloque["uniones"] = uniones
 
     return bloque
 
@@ -87,8 +113,9 @@ def modificar_bloque(bloque: dict, nuevo: dict, ancho: int, alto: int) -> dict:
     cambio_eliminacion = bloque.get("eliminado", False) != nuevo["eliminado"]
     cambio_marcador = estilo_anterior != nuevo["marcador_lista"]
     cambio_separacion = bloque.get("separacion_antes", False) != nuevo["separacion_antes"]
+    cambio_union = bloque.get("unido_a") != nuevo.get("unido_a")
 
-    if cambio_texto or cambio_tipo or cambio_eliminacion or cambio_marcador or cambio_separacion:
+    if cambio_texto or cambio_tipo or cambio_eliminacion or cambio_marcador or cambio_separacion or cambio_union:
         bloque["revisada"] = True
 
     # Las cajas de Qwen siguen siendo inmutables.
@@ -105,6 +132,14 @@ def modificar_bloque(bloque: dict, nuevo: dict, ancho: int, alto: int) -> dict:
     bloque["eliminado"] = nuevo["eliminado"]
     bloque["marcador_lista"] = nuevo["marcador_lista"]
     bloque["separacion_antes"] = nuevo["separacion_antes"]
+    if nuevo.get("unido_a") is not None:
+        bloque["unido_a"] = nuevo["unido_a"]
+    else:
+        bloque.pop("unido_a", None)
+    if nuevo["uniones"]:
+        bloque["uniones"] = nuevo["uniones"]
+    else:
+        bloque.pop("uniones", None)
 
     return bloque
 
@@ -134,8 +169,46 @@ def crear_bloque(nuevo: dict, ancho: int, alto: int) -> dict:
         "eliminado": nuevo["eliminado"],
         "marcador_lista": nuevo["marcador_lista"]
     }
+    if nuevo.get("unido_a") is not None:
+        bloque["unido_a"] = nuevo["unido_a"]
+    if nuevo["uniones"]:
+        bloque["uniones"] = nuevo["uniones"]
 
     return bloque
+
+
+def comprobar_uniones(bloques: list, existentes: dict) -> None:
+    """Comprueba que cada fragmento absorbido conserva un destino válido."""
+    por_id = {bloque["id_bloque"]: bloque for bloque in bloques}
+    reversibles = {
+        operacion["absorbido"]
+        for anterior in existentes.values()
+        for operacion in anterior.get("uniones", [])
+    }
+    absorbidos = set()
+    for bloque in bloques:
+        identificador = bloque["id_bloque"]
+        destino = bloque.get("unido_a")
+        anterior = existentes.get(identificador, {}).get("unido_a")
+
+        if anterior is not None and destino is None and identificador not in reversibles:
+            raise ValueError("No se puede restaurar un bloque unido sin historial.")
+        if destino is not None and (
+            destino not in por_id or por_id[destino].get("unido_a") or not bloque["eliminado"]
+        ):
+            raise ValueError("El destino de la unión no es válido.")
+
+        raiz = destino or identificador
+        for operacion in bloque.get("uniones", []):
+            absorbido = operacion["absorbido"]
+            grupo = [absorbido, *operacion["fragmentos"]]
+            if (
+                absorbido in absorbidos or absorbido == identificador
+                or len(set(grupo)) != len(grupo) or identificador in grupo
+                or any(por_id.get(fragmento, {}).get("unido_a") != raiz for fragmento in grupo)
+            ):
+                raise ValueError("El historial no coincide con los bloques unidos.")
+            absorbidos.add(absorbido)
 
 
 def actualizar_bloques(documento: dict, nuevos: list) -> dict:
@@ -173,7 +246,7 @@ def actualizar_bloques(documento: dict, nuevos: list) -> dict:
         # Se modifica un bloque existente o se crea uno nuevo.
         if identificador in existentes:
             bloque = modificar_bloque(
-                existentes[identificador], nuevo, ancho, alto
+                existentes[identificador].copy(), nuevo, ancho, alto
             )
         else:
             bloque = crear_bloque(nuevo, ancho, alto)
@@ -185,6 +258,7 @@ def actualizar_bloques(documento: dict, nuevos: list) -> dict:
         if identificador not in identificadores:
             raise ValueError("Falta un bloque original. Utiliza Eliminar en el editor.")
 
+    comprobar_uniones(bloques_actualizados, existentes)
     documento["bloques"] = bloques_actualizados
 
     return documento

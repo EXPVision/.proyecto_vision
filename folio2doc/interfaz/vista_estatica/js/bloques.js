@@ -1,5 +1,96 @@
 // Edición de texto, títulos, listas y borrado o restauración de bloques.
 
+function unirConAnterior(contenedor) {
+    const bloque = contenedor.bloqueDatos;
+    let anterior = contenedor.previousElementSibling;
+    while (anterior && anterior.bloqueDatos.eliminado) {
+        anterior = anterior.previousElementSibling;
+    }
+
+    if (!anterior || bloque.eliminado) {
+        return;
+    }
+
+    const superior = anterior.bloqueDatos;
+    const fragmentos = documento.bloques.filter(fragmento => fragmento.unido_a === bloque.id_bloque);
+    const textoAnterior = superior.texto;
+    superior.texto = [superior.texto.trim(), bloque.texto.trim()].filter(Boolean).join(" ");
+    superior.uniones ??= [];
+    superior.uniones.push({
+        absorbido: bloque.id_bloque,
+        fragmentos: fragmentos.map(fragmento => fragmento.id_bloque),
+        texto_anterior: textoAnterior,
+        texto_unido: superior.texto
+    });
+    anterior.querySelector(".contenido").textContent = superior.texto;
+    anterior.classList.toggle("sospechoso", superior.texto.includes("[ilegible]"));
+
+    for (const fragmento of fragmentos) {
+        fragmento.unido_a = superior.id_bloque;
+    }
+    bloque.unido_a = superior.id_bloque;
+    bloque.eliminado = true;
+    contenedor.classList.add("eliminado");
+
+    actualizarVisibilidad();
+    mostrarRegion(superior, anterior);
+    marcarCambios();
+}
+
+function deshacerUnion(contenedor) {
+    const superior = contenedor.bloqueDatos;
+    const operacion = superior.uniones?.at(-1);
+    if (!operacion || superior.eliminado) {
+        return;
+    }
+
+    const anterior = [...contenedor.parentElement.children].find(
+        elemento => elemento.bloqueDatos?.id_bloque === operacion.absorbido
+    );
+    if (anterior?.bloqueDatos.unido_a !== superior.id_bloque) {
+        return;
+    }
+
+    const restaurado = anterior.bloqueDatos;
+    let textoSuperior = operacion.texto_anterior;
+    let textoRestaurado = restaurado.texto;
+    if (superior.texto !== operacion.texto_unido) {
+        textoSuperior = window.prompt(
+            "El texto se corrigió después de unir. Indica qué texto corregido debe quedar en el bloque superior. Cancela para mantener la unión.",
+            superior.texto
+        );
+        if (textoSuperior === null) {
+            return;
+        }
+        textoRestaurado = window.prompt(
+            "Indica el texto del bloque que se restaura. El contenido original era: " + restaurado.texto,
+            ""
+        );
+        if (textoRestaurado === null) {
+            return;
+        }
+    }
+
+    superior.uniones.pop();
+    superior.texto = textoSuperior;
+    restaurado.texto = textoRestaurado;
+    restaurado.eliminado = false;
+    delete restaurado.unido_a;
+    const fragmentos = new Set(operacion.fragmentos);
+    for (const fragmento of documento.bloques) {
+        if (fragmentos.has(fragmento.id_bloque)) {
+            fragmento.unido_a = restaurado.id_bloque;
+        }
+    }
+
+    const actualizado = crearBloque(superior);
+    contenedor.replaceWith(actualizado);
+    anterior.replaceWith(crearBloque(restaurado));
+    actualizarVisibilidad();
+    mostrarRegion(superior, actualizado);
+    marcarCambios();
+}
+
 function crearBloque(bloque) {
     const contenedor = document.createElement("div");
     contenedor.className = "bloque " + bloque.tipo;
@@ -132,6 +223,9 @@ function crearBloque(bloque) {
 
     eliminar.addEventListener("click", function (evento) {
         evento.stopPropagation();
+        if (bloque.unido_a) {
+            return;
+        }
         bloque.eliminado = !bloque.eliminado;
         selector.disabled = bloque.eliminado;
         selectorMarcador.disabled = bloque.eliminado;
@@ -179,6 +273,26 @@ function crearBloque(bloque) {
         marcarCambios();
     });
 
+    const unir = document.createElement("button");
+    unir.type = "button";
+    unir.className = "unir-bloque";
+    unir.textContent = "Unir con anterior";
+    unir.hidden = true;
+    unir.addEventListener("click", function (evento) {
+        evento.stopPropagation();
+        unirConAnterior(contenedor);
+    });
+
+    const deshacer = document.createElement("button");
+    deshacer.type = "button";
+    deshacer.className = "deshacer-union";
+    deshacer.textContent = "Deshacer unión";
+    deshacer.hidden = true;
+    deshacer.addEventListener("click", function (evento) {
+        evento.stopPropagation();
+        deshacerUnion(contenedor);
+    });
+
     const aviso = document.createElement("span");
     aviso.className = "aviso-caja";
 
@@ -189,6 +303,8 @@ function crearBloque(bloque) {
     acciones.appendChild(aviso);
     acciones.appendChild(eliminar);
     acciones.appendChild(separacion);
+    acciones.appendChild(unir);
+    acciones.appendChild(deshacer);
 
     const filaTexto = document.createElement("div");
     filaTexto.className = "fila-contenido";

@@ -139,10 +139,33 @@ function mostrarRegion(bloque, elemento) {
 
     elemento.classList.add("seleccionado");
 
-    if (!bloque.bbox_px) {
+    const fragmentos = [bloque];
+    for (const fragmento of documento.bloques) {
+        if (fragmento.unido_a === bloque.id_bloque) {
+            fragmentos.push(fragmento);
+        }
+    }
+    const regiones = fragmentos.map(fragmento => fragmento.bbox_px).filter(Array.isArray);
+    if (fragmentos.length > 1) {
+        const lineasSinCaja = new Set(
+            fragmentos.filter(fragmento => !fragmento.bbox_px).flatMap(fragmento => fragmento.lineas_ids)
+        );
+        for (const linea of documento.lineas) {
+            if (lineasSinCaja.has(linea.id)) {
+                regiones.push(linea.bbox_px);
+            }
+        }
+    }
+
+    if (regiones.length === 0) {
         marco.style.display = "none";
     } else {
-        const caja = bloque.bbox_px;
+        const caja = [
+            Math.min(...regiones.map(region => region[0])),
+            Math.min(...regiones.map(region => region[1])),
+            Math.max(...regiones.map(region => region[2])),
+            Math.max(...regiones.map(region => region[3]))
+        ];
         const ancho = documento.pagina.ancho_px;
         const alto = documento.pagina.alto_px;
 
