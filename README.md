@@ -1,5 +1,7 @@
 # Folio2Doc
 
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/EXPVision/.proyecto_vision)
+
 Proyecto de Visión por Computador orientado a la digitalización de documentos manuscritos a partir de fotografías.
 
 El sistema combina técnicas de procesamiento de imágenes, detección de líneas, reconocimiento de escritura manuscrita mediante un modelo multimodal y reconstrucción de documentos digitales.
