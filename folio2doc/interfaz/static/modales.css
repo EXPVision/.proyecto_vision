@@ -1,0 +1,191 @@
+.modal {
+  width: min(var(--ancho-modal, 460px), calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  margin: auto;
+  padding: 18px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--sombra);
+  font-size: 13px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--transicion), transform var(--transicion), display var(--transicion) allow-discrete,
+    overlay var(--transicion) allow-discrete;
+}
+
+.modal[open] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.modal::backdrop {
+  background: #17191c80;
+  opacity: 0;
+  transition: opacity var(--transicion), display var(--transicion) allow-discrete,
+    overlay var(--transicion) allow-discrete;
+}
+
+.modal[open]::backdrop { opacity: 1; }
+
+@starting-style {
+  .modal[open] { opacity: 0; transform: translateY(4px); }
+  .modal[open]::backdrop { opacity: 0; }
+}
+
+body:has(.modal[open]) { overflow: hidden; }
+
+.modal h2 {
+  margin: 0;
+  font: 500 1.45rem/1.2 var(--fuente-editorial);
+}
+
+.modal h2[tabindex="-1"]:focus { outline: none; }
+
+.modal h2 + p {
+  margin: 6px 0 0;
+  color: var(--texto-secundario);
+}
+
+.acciones-modal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.modal-ayuda { --ancho-modal: 580px; }
+
+.etapas-flujo {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding-inline-start: 2rem;
+}
+
+.etapas-flujo > li {
+  padding: 7px 10px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie-suave);
+}
+
+.etapas-flujo li::marker { color: var(--ciruela); font-weight: 600; }
+.etapas-flujo h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.etapas-flujo p { margin: 2px 0 0; color: var(--texto-secundario); }
+
+.ayuda-pagina {
+  width: min(660px, calc(100% - 32px));
+  margin: 32px auto;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.modal-reconocimiento {
+  --ancho-modal: 365px;
+  text-align: center;
+}
+
+.folio-escaneo {
+  width: 52px;
+  height: 62px;
+  margin: 2px auto 12px;
+  color: var(--ciruela);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.folio-escaneo rect { fill: var(--lavanda); }
+.folio-escaneo .barrido { stroke: var(--verde); animation: escanear 2s ease-in-out infinite alternate; }
+
+@keyframes escanear {
+  from { transform: translateY(-13px); }
+  to { transform: translateY(13px); }
+}
+
+.progreso-reconocimiento {
+  height: 5px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: var(--radio);
+  background: var(--lavanda);
+}
+
+.progreso-reconocimiento progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.progreso-reconocimiento::after {
+  content: "";
+  display: block;
+  width: 35%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ciruela);
+  animation: progreso-indeterminado 1.65s ease-in-out infinite alternate;
+}
+
+@keyframes progreso-indeterminado {
+  from { transform: translateX(0); }
+  to { transform: translateX(186%); }
+}
+
+.formatos-exportacion {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 7px;
+  padding: 0;
+  margin: 14px 0 0;
+  border: 0;
+}
+
+.opcion-formato {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--borde-control);
+  border-radius: var(--radio);
+  cursor: pointer;
+  transition: background-color var(--transicion), border-color var(--transicion);
+}
+
+.opcion-formato:has(:checked), .opcion-formato:hover {
+  background: var(--lavanda);
+  border-color: var(--ciruela);
+}
+
+.opcion-formato:has(:focus-visible) {
+  outline: 2px solid var(--ciruela);
+  outline-offset: 2px;
+}
+
+.opcion-formato input { margin: 0; accent-color: var(--verde); }
+.opcion-formato strong, .opcion-formato small { display: block; }
+.opcion-formato small { font-size: 12px; color: var(--texto-secundario); }
+.opcion-formato svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--ciruela);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progreso-reconocimiento::after {
+    width: 100%;
+    background: repeating-linear-gradient(120deg, var(--ciruela) 0 3px, var(--lavanda) 3px 7px);
+  }
+}

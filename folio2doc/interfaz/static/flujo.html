@@ -1,142 +1,48 @@
 <!doctype html>
 <html lang="es">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  />
-  <title>Conexiones de Folio2Doc</title
-  ><style>
-    body {
-      max-width: 780px;
-      margin: 2rem auto;
-      padding: 0 1rem;
-      font: 1rem/1.6 system-ui;
-      color: #192f27;
-      background: #f6f8f5;
-    }
-    details {
-      border: 1px solid #aec5b9;
-      background: white;
-      border-radius: 8px;
-      padding: 0.65rem 1rem;
-    }
-    summary {
-      cursor: pointer;
-      font-weight: 650;
-    }
-    p {
-      margin: 0.5rem 0;
-    }
-    .flecha {
-      text-align: center;
-      color: #34674e;
-    }
-    code {
-      overflow-wrap: anywhere;
-    }
-  </style>
-  <main>
-    <h1>De la fotografía al archivo</h1>
-    <p>Abre cada paso para consultar su funcionamiento.</p>
-
-    <details>
-      <summary>Inicio de la aplicación</summary>
-      <p>
-        <code>main.py</code> configura e inicia el servidor FastAPI.
-        <code>app.py</code> conecta las pantallas del navegador con
-        los módulos de procesamiento.
-      </p>
-    </details>
-
-    <div class="flecha">↓</div>
-
-    <details open>
-      <summary>Fotografía · arrastrar o seleccionar</summary>
-      <p>
-        El navegador envía la fotografía a
-        <code>POST /api/preparar</code>.
-        Se corrige la orientación de la imagen y se crea una
-        carpeta independiente para el documento.
-      </p>
-    </details>
-
-    <div class="flecha">↓</div>
-
-    <details>
-      <summary>Preprocesamiento · OpenCV</summary>
-      <p>
-        <code>prepocesamiento</code> detecta las esquinas,
-        rectifica el folio y procesa la imagen.
-        <code>dibujar_marco</code> permite visualizar el
-        contorno detectado sobre la fotografía original.
-      </p>
-      <p>
-        Si el contorno no es correcto, se pueden ajustar
-        manualmente las cuatro esquinas antes del reconocimiento.
-        Si no se detecta el folio, se puede utilizar la fotografía
-        completa preprocesada.
-      </p>
-    </details>
-
-    <div class="flecha">↓</div>
-
-    <details>
-      <summary>Reconocimiento · detector de líneas y Qwen</summary>
-      <p>
-        Al solicitar el reconocimiento, se carga Qwen si todavía
-        no está disponible.
-        <code>reconocer_folio</code> detecta las líneas,
-        recorta sus regiones y transcribe su contenido.
-      </p>
-      <p>
-        El resultado se guarda en un JSON con las coordenadas
-        <code>bbox_2d</code> y las transcripciones
-        <code>transcription</code>.
-      </p>
-    </details>
-
-    <div class="flecha">↓</div>
-
-    <details>
-      <summary>Reconstrucción · estructura del documento</summary>
-      <p>
-        <code>construir_documento</code> valida las transcripciones
-        y sus coordenadas.
-        <code>analizar_estructura</code> clasifica los fragmentos
-        en fechas, títulos, subtítulos, texto y listas.
-      </p>
-    </details>
-
-    <div class="flecha">↓</div>
-
-    <details>
-      <summary>Revisión y edición</summary>
-      <p>
-        <code>preparar_documento</code> recupera una revisión
-        guardada o reconstruye el documento a partir del
-        reconocimiento original.
-      </p>
-      <p>
-        Se pueden corregir las transcripciones, cambiar el tipo
-        de bloque, añadir cajas, eliminar fragmentos y configurar
-        el formato general del documento.
-      </p>
-    </details>
-
-    <div class="flecha">↓</div>
-
-    <details>
-      <summary>Exportación · HTML, DOCX, ODT y PDF</summary>
-      <p>
-        Se guardan las correcciones, se descartan los bloques
-        eliminados y se preparan los marcadores de lista.
-        <code>generar_documento</code> selecciona el exportador
-        correspondiente al formato solicitado.
-      </p>
-      <p>
-        El archivo generado queda disponible para su descarga.
-        DOCX, ODT y PDF admiten numeración de páginas opcional.
-      </p>
-    </details>
-  </main>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cómo funciona · F2D</title>
+    <script src="/ui/tema.js"></script>
+    <link rel="icon" type="image/svg+xml" href="/ui/logo.svg" />
+    <link rel="stylesheet" href="/ui/identidad.css" />
+    <link rel="stylesheet" href="/ui/modales.css" />
+  </head>
+  <body>
+    <main class="ayuda-pagina">
+      <a href="/">Volver a la preparación</a>
+      <button id="selector-tema" class="selector-tema" type="button" aria-label="Tema oscuro" aria-pressed="false">
+        <svg class="icono-sol" aria-hidden="true"><use href="/ui/iconos-tema.svg#sol"></use></svg>
+        <svg class="icono-luna" aria-hidden="true"><use href="/ui/iconos-tema.svg#luna"></use></svg>
+      </button>
+      <h1>Cómo funciona Folio2Doc</h1>
+      <ol class="etapas-flujo">
+        <li>
+          <h3>Carga de fotografía</h3>
+          <p>Selecciona o arrastra una fotografía. Se corrige su orientación y se guardan las imágenes de trabajo en una carpeta propia.</p>
+        </li>
+        <li>
+          <h3>Preprocesamiento y rectificación</h3>
+          <p>OpenCV detecta el contorno y rectifica el folio. Puedes ajustar las cuatro esquinas o usar la fotografía completa cuando no se detecta el contorno.</p>
+        </li>
+        <li>
+          <h3>Segmentación</h3>
+          <p>El detector localiza las líneas manuscritas y delimita sus regiones sobre el folio preprocesado.</p>
+        </li>
+        <li>
+          <h3>Reconocimiento HTR</h3>
+          <p>Qwen se carga cuando se solicita la transcripción automática. En el modo de solo cajas, las regiones quedan listas para transcribir a mano. Se guardan las coordenadas y el texto en JSON.</p>
+        </li>
+        <li>
+          <h3>Reconstrucción y revisión</h3>
+          <p>Se reconstruyen fechas, títulos, subtítulos, párrafos y listas, o se recuperan las correcciones guardadas. En el editor puedes revisar el texto, las cajas y el formato.</p>
+        </li>
+        <li>
+          <h3>Exportación</h3>
+          <p>Se guardan las correcciones y se genera el archivo en DOCX, ODT, PDF o HTML. Los bloques eliminados quedan fuera de la exportación.</p>
+        </li>
+      </ol>
+    </main>
+  </body>
 </html>

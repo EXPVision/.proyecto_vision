@@ -33,7 +33,8 @@ function unirConAnterior(contenedor) {
     contenedor.classList.add("eliminado");
 
     actualizarVisibilidad();
-    mostrarRegion(superior, anterior);
+    mostrarRegion(anterior);
+    anterior.querySelector(".contenido").focus({preventScroll: true});
     marcarCambios();
 }
 
@@ -131,7 +132,8 @@ function deshacerUnion(contenedor) {
     contenedor.replaceWith(actualizado);
     anterior.replaceWith(crearBloque(restaurado, false));
     actualizarVisibilidad();
-    mostrarRegion(superior, actualizado);
+    mostrarRegion(actualizado);
+    actualizado.querySelector(".contenido").focus({preventScroll: true});
     marcarCambios();
 }
 
@@ -147,10 +149,6 @@ function crearBloque(bloque, limpiarLista = true) {
 
     if (limpiarLista && bloque.tipo == "lista") {
         bloque.texto = limpiarPrefijoLista(bloque.texto);
-    }
-
-    if (bloque.creado_manualmente) {
-        contenedor.classList.add("creado-manualmente");
     }
 
     if (bloque.eliminado) {
@@ -194,6 +192,8 @@ function crearBloque(bloque, limpiarLista = true) {
             }
         }
 
+        selectorMarcador.hidden = bloque.tipo !== "lista";
+        separacion.hidden = !["texto", "lista"].includes(bloque.tipo);
         actualizarMarcadores();
         marcarCambios();
     });
@@ -222,6 +222,7 @@ function crearBloque(bloque, limpiarLista = true) {
 
     selectorMarcador.value = bloque.marcador_lista;
     selectorMarcador.disabled = bloque.eliminado;
+    selectorMarcador.hidden = bloque.tipo !== "lista";
     selectorMarcador.addEventListener("change", function () {
         bloque.marcador_lista = selectorMarcador.value;
         actualizarMarcadores();
@@ -230,16 +231,29 @@ function crearBloque(bloque, limpiarLista = true) {
 
     const contenido = document.createElement("div");
     contenido.className = "contenido";
+    contenido.tabIndex = 0;
+    contenido.setAttribute("role", "textbox");
+    contenido.setAttribute("aria-label", "Contenido del bloque");
+    contenido.setAttribute("aria-multiline", "true");
+    contenido.setAttribute("aria-keyshortcuts", "Alt+ArrowUp");
+    contenido.setAttribute("aria-readonly", String(bloque.eliminado));
     contenido.contentEditable = "plaintext-only";
     if (bloque.eliminado) {
         contenido.contentEditable = "false";
     }
     contenido.spellcheck = false;
     contenido.textContent = bloque.texto;
+    contenido.dataset.placeholder = bloque.creado_manualmente ? "Escribe aquí el texto nuevo…" : "Bloque vacío";
 
-    if (bloque.creado_manualmente) {
-        contenido.setAttribute("data-placeholder", "Escribe aquí el texto nuevo...");
-    }
+    contenido.addEventListener("focus", () => mostrarRegion(contenedor));
+    contenedor.addEventListener("click", () => mostrarRegion(contenedor));
+    contenido.addEventListener("keydown", evento => {
+        if (evento.altKey && evento.key === "ArrowUp") {
+            evento.preventDefault();
+            const primero = contenedor.herramientasBloque.querySelector("select:not(:disabled), button:not(:disabled):not([hidden])");
+            primero?.focus();
+        }
+    });
 
     if (bloque.texto.includes("[ilegible]")) {
         contenedor.classList.add("sospechoso");
@@ -275,24 +289,20 @@ function crearBloque(bloque, limpiarLista = true) {
         selectorMarcador.disabled = bloque.eliminado;
         separacion.disabled = bloque.eliminado;
         contenedor.classList.toggle("eliminado", bloque.eliminado);
+        contenido.setAttribute("aria-readonly", String(bloque.eliminado));
+        if (ajustes) ajustes.hidden = bloque.eliminado;
 
         if (bloque.eliminado) {
             eliminar.textContent = "Restaurar";
             contenido.contentEditable = "false";
-            document.getElementById("marco").style.display = "none";
         } else {
             eliminar.textContent = "Eliminar";
             contenido.contentEditable = "plaintext-only";
         }
 
         actualizarVisibilidad();
+        if (contenedor.hidden) document.getElementById("mostrar-eliminados").focus();
         marcarCambios();
-    });
-
-    contenedor.addEventListener("click", function () {
-        if (!bloque.eliminado) {
-            mostrarRegion(bloque, contenedor);
-        }
     });
 
     // Permite corregir la separación detectada entre bloques.
@@ -302,10 +312,6 @@ function crearBloque(bloque, limpiarLista = true) {
     separacion.textContent = bloque.separacion_antes ? "Quitar espacio" : "Separar";
     separacion.disabled = bloque.eliminado;
     separacion.hidden = !["texto", "lista"].includes(bloque.tipo);
-
-    selector.addEventListener("change", function () {
-        separacion.hidden = !["texto", "lista"].includes(bloque.tipo);
-    });
 
     separacion.addEventListener("click", function () {
         bloque.separacion_antes = !bloque.separacion_antes;
@@ -339,9 +345,11 @@ function crearBloque(bloque, limpiarLista = true) {
 
     const aviso = document.createElement("span");
     aviso.className = "aviso-caja";
+    aviso.hidden = true;
 
     const acciones = document.createElement("div");
     acciones.className = "acciones-bloque";
+    acciones.toggleAttribute("data-caja-manual", Boolean(bloque.creado_manualmente));
     acciones.appendChild(selector);
     acciones.appendChild(selectorMarcador);
     acciones.appendChild(aviso);
@@ -358,12 +366,17 @@ function crearBloque(bloque, limpiarLista = true) {
     filaTexto.appendChild(marcadorVisual);
     filaTexto.appendChild(contenido);
 
-    contenedor.appendChild(acciones);
     contenedor.appendChild(filaTexto);
 
+    const herramientas = document.createElement("div");
+    herramientas.appendChild(acciones);
+    contenedor.herramientasBloque = herramientas;
+
     // Solo las cajas añadidas a mano permiten ajustar sus coordenadas.
-    if (bloque.creado_manualmente) {
-        contenedor.appendChild(crearAjustesCaja(bloque, contenedor));
+    const ajustes = bloque.creado_manualmente ? crearAjustesCaja(bloque, contenedor) : null;
+    if (ajustes) {
+        ajustes.hidden = bloque.eliminado;
+        herramientas.appendChild(ajustes);
     }
 
     return contenedor;

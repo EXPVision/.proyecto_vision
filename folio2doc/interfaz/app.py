@@ -378,6 +378,17 @@ def fotografia_original(documento: UUID) -> FileResponse:
     return FileResponse(ruta)
 
 
+@app.get("/api/{documento}/rectificada")
+def fotografia_rectificada(documento: UUID) -> FileResponse:
+    """Proporciona el folio rectificado durante la preparación."""
+
+    ruta = carpeta(documento) / "revision.png"
+    if not ruta.is_file():
+        raise HTTPException(404, "El folio rectificado no está disponible.")
+
+    return FileResponse(ruta)
+
+
 @app.post("/api/{documento}/contorno")
 def corregir_contorno(documento: UUID, esquinas: list = Body(...)):
     """Repite el preprocesamiento con las esquinas indicadas manualmente."""

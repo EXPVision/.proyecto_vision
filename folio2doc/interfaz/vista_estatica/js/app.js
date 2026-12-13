@@ -41,8 +41,9 @@ function cargarFormato() {
 
 async function enviarCambios(ruta, datos) {
     const columnas = document.querySelector(".columnas");
-    const controles = ["anadir", "guardar", "formato", "exportar"].map(id => document.getElementById(id));
-    document.getElementById("archivo").hidden = true;
+    const controles = ["anadir", "guardar", "exportar"].map(id => document.getElementById(id));
+    const enlace = document.getElementById("archivo");
+    enlace.hidden = true;
     columnas.inert = true;
     controles.forEach(control => { control.disabled = true; });
     try {
@@ -59,6 +60,17 @@ async function enviarCambios(ruta, datos) {
 
         cambiosPendientes = false;
         return resultado;
+    } catch (error) {
+        try {
+            const respuesta = await fetch("datos", {cache: "no-store", signal: AbortSignal.timeout(5000)});
+            if (respuesta.ok) {
+                const {exportacion_disponible: disponible} = await respuesta.json();
+                enlace.hidden = cambiosPendientes || disponible !== true;
+            }
+        } catch {
+            // Si no se puede comprobar la exportación, el enlace permanece oculto.
+        }
+        throw error;
     } finally {
         columnas.inert = false;
         controles.forEach(control => { control.disabled = false; });
@@ -67,30 +79,33 @@ async function enviarCambios(ruta, datos) {
 
 async function guardar() {
     try {
-        indicarEstado("Guardando...");
+        indicarEstado("Guardando...", "procesando");
         const resultado = await enviarCambios("guardar", {
             bloques: documento.bloques,
             configuracion: obtenerConfiguracion()
         });
-        indicarEstado("Guardado: " + resultado.archivo);
+        indicarEstado("Guardado · " + nombreArchivo(resultado.archivo), "guardado");
     } catch (error) {
-        indicarEstado("Error: " + error.message);
+        indicarEstado("Error: " + error.message, "error");
     }
 }
 
-async function exportar() {
+function nombreArchivo(ruta) {
+    return ruta.split(/[\\/]/).at(-1);
+}
+
+async function exportar(formato) {
     try {
-        indicarEstado("Exportando...");
-        const formato = document.getElementById("formato").value;
+        indicarEstado("Exportando...", "procesando");
         const resultado = await enviarCambios("exportar", {
             bloques: documento.bloques,
             formato: formato,
             configuracion: obtenerConfiguracion()
         });
-        indicarEstado("Exportado: " + resultado.archivo);
+        indicarEstado("Exportado correctamente · " + nombreArchivo(resultado.archivo), "guardado");
         document.getElementById("archivo").hidden = false;
     } catch (error) {
-        indicarEstado("Error: " + error.message);
+        indicarEstado("Error: " + error.message, "error");
     }
 }
 
@@ -105,10 +120,11 @@ async function iniciar() {
         if (documento.reconocimiento) {
             const datos = documento.reconocimiento;
             let resumen = datos.modelo + " · " + datos.lineas + " líneas";
-            if (datos.segundos !== null) {                      // En la versión --mock no aparecen ni los segundos
+            // En modo solo cajas se registra el tiempo, pero no el pico de VRAM.
+            if (datos.segundos !== null) {
                 resumen += " · " + datos.segundos + " s";
             }
-            if (datos.pico !== null) {                          // ni el pico de PyTorch
+            if (datos.pico !== null) {
                 resumen += " · Pico PyTorch " + datos.pico + " GiB";
             }
             document.getElementById("fuentes").textContent = resumen;
@@ -121,18 +137,16 @@ async function iniciar() {
         }
         actualizarVisibilidad();
 
-        const selectorFormato = document.getElementById("formato");
-        for (const formato of documento.formatos) {
-            const opcion = document.createElement("option");
-            opcion.value = formato;
-            opcion.textContent = formato.toUpperCase();
-            selectorFormato.appendChild(opcion);
+        for (const opcion of formularioExportacion.elements.formato) {
+            opcion.disabled = !documento.formatos.includes(opcion.value);
+            opcion.closest("label").hidden = opcion.disabled;
         }
+        botonExportar.disabled = !formularioExportacion.querySelector("input:not(:disabled)");
 
         indicarEstado("Documento listo para revisar");
         document.getElementById("archivo").hidden = !documento.exportacion_disponible;
     } catch (error) {
-        indicarEstado("Error al cargar: " + error.message);
+        indicarEstado("Error al cargar: " + error.message, "error");
     }
 }
 
@@ -141,7 +155,33 @@ document.getElementById("anadir").addEventListener("click", function () {
 });
 document.getElementById("imagen").addEventListener("click", agregarCaja);
 document.getElementById("guardar").addEventListener("click", guardar);
-document.getElementById("exportar").addEventListener("click", exportar);
+const botonExportar = document.getElementById("exportar");
+const modalExportacion = document.getElementById("modal-exportacion");
+const formularioExportacion = document.getElementById("formulario-exportacion");
+let ultimoFormato = "docx";
+
+botonExportar.addEventListener("click", () => {
+    const disponibles = formularioExportacion.querySelectorAll("input:not(:disabled)");
+    const opcion = [...disponibles].find(campo => campo.value === ultimoFormato) ?? disponibles[0];
+    if (!opcion) return;
+
+    opcion.checked = true;
+    modalExportacion.showModal();
+    opcion.focus();
+});
+
+document.getElementById("cancelar-exportacion").addEventListener("click", () => modalExportacion.close());
+
+formularioExportacion.addEventListener("submit", async evento => {
+    evento.preventDefault();
+    const formato = new FormData(formularioExportacion).get("formato");
+    if (!modalExportacion.open || !documento?.formatos.includes(formato)) return;
+
+    ultimoFormato = formato;
+    modalExportacion.close();
+    await exportar(formato);
+    if (document.activeElement === document.body) botonExportar.focus({preventScroll: true});
+});
 document.getElementById("mostrar-eliminados").addEventListener("change", actualizarVisibilidad);
 
 window.addEventListener("beforeunload", function (evento) {

@@ -1,4 +1,5 @@
 // Creación y selección de regiones en la fotografía.
+const regionesPorBloque = new Map();
 
 function cambiarModoAnadir(activar) {
     modoAnadir = activar;
@@ -14,7 +15,7 @@ function cambiarModoAnadir(activar) {
     if (activar) {
         instruccion.textContent = "Haz clic en el punto de la foto donde empieza el texto nuevo. Podrás ajustar la caja después.";
     } else {
-        instruccion.textContent = "Selecciona un fragmento del documento para ver su región. Para añadir texto, pulsa «Añadir caja» y luego haz clic donde empieza en la fotografía.";
+        instruccion.textContent = "Selecciona un bloque para ver su región o usa «Añadir caja».";
     }
 }
 
@@ -123,58 +124,94 @@ function agregarCaja(evento) {
 
     cambiarModoAnadir(false);
     actualizarVisibilidad();
-    mostrarRegion(bloque, contenedor);
+    mostrarRegion(contenedor);
     marcarCambios();
-    contenedor.scrollIntoView({ block: "center", behavior: "smooth" });
-    contenedor.querySelector(".contenido").focus();
+    const movimientoReducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    contenedor.scrollIntoView({ block: "center", behavior: movimientoReducido ? "instant" : "smooth" });
+    contenedor.querySelector(".contenido").focus({preventScroll: true});
 }
 
-function mostrarRegion(bloque, elemento) {
-    const marco = document.getElementById("marco");
-    const elementos = document.querySelectorAll(".bloque");
+function mostrarRegion(elemento) {
+    if (bloqueSeleccionado === elemento) return;
+    seleccionarBloque(elemento);
+    actualizarMarco();
+}
 
-    for (const otro of elementos) {
-        otro.classList.remove("seleccionado");
-    }
-
-    elemento.classList.add("seleccionado");
-
-    const fragmentos = [bloque];
-    for (const fragmento of documento.bloques) {
-        if (fragmento.unido_a === bloque.id_bloque) {
-            fragmentos.push(fragmento);
-        }
-    }
+function regionBloque(bloque, unidos, cajasPorLinea) {
+    const fragmentos = [bloque, ...(unidos.get(bloque.id_bloque) ?? [])];
     const regiones = fragmentos.map(fragmento => fragmento.bbox_px).filter(Array.isArray);
     if (fragmentos.length > 1) {
         const lineasSinCaja = new Set(
             fragmentos.filter(fragmento => !fragmento.bbox_px).flatMap(fragmento => fragmento.lineas_ids)
         );
-        for (const linea of documento.lineas) {
-            if (lineasSinCaja.has(linea.id)) {
-                regiones.push(linea.bbox_px);
-            }
+        for (const id of lineasSinCaja) {
+            const caja = cajasPorLinea.get(id);
+            if (caja) regiones.push(caja);
         }
     }
 
-    if (regiones.length === 0) {
-        marco.style.display = "none";
-    } else {
-        const caja = [
-            Math.min(...regiones.map(region => region[0])),
-            Math.min(...regiones.map(region => region[1])),
-            Math.max(...regiones.map(region => region[2])),
-            Math.max(...regiones.map(region => region[3]))
-        ];
-        const ancho = documento.pagina.ancho_px;
-        const alto = documento.pagina.alto_px;
+    return regiones.length ? [
+        Math.min(...regiones.map(region => region[0])),
+        Math.min(...regiones.map(region => region[1])),
+        Math.max(...regiones.map(region => region[2])),
+        Math.max(...regiones.map(region => region[3]))
+    ] : null;
+}
 
-        marco.style.left = (caja[0] / ancho * 100) + "%";
-        marco.style.top = (caja[1] / alto * 100) + "%";
-        marco.style.width = ((caja[2] - caja[0]) / ancho * 100) + "%";
-        marco.style.height = ((caja[3] - caja[1]) / alto * 100) + "%";
-        marco.style.display = "block";
+function colocarRegion(rectangulo, [x1, y1, x2, y2]) {
+    rectangulo.setAttribute("x", x1);
+    rectangulo.setAttribute("y", y1);
+    rectangulo.setAttribute("width", x2 - x1);
+    rectangulo.setAttribute("height", y2 - y1);
+}
+
+function actualizarRegiones() {
+    if (!documento) return;
+
+    const svg = document.getElementById("regiones-imagen");
+    const { ancho_px: ancho, alto_px: alto } = documento.pagina;
+    svg.setAttribute("viewBox", `0 0 ${ancho} ${alto}`);
+
+    const unidos = new Map();
+    for (const bloque of documento.bloques) {
+        if (!bloque.unido_a) continue;
+        if (!unidos.has(bloque.unido_a)) unidos.set(bloque.unido_a, []);
+        unidos.get(bloque.unido_a).push(bloque);
     }
+
+    const cajasPorLinea = new Map(documento.lineas.map(linea => [linea.id, linea.bbox_px]));
+    regionesPorBloque.clear();
+    for (const bloque of documento.bloques) {
+        if (bloque.unido_a) continue;
+        const region = regionBloque(bloque, unidos, cajasPorLinea);
+        if (region) regionesPorBloque.set(bloque.id_bloque, region);
+    }
+
+    actualizarMarco();
+    dibujarCajasActivas();
+}
+
+function actualizarMarco() {
+    const marco = document.getElementById("marco");
+    const region = regionesPorBloque.get(bloqueSeleccionado?.bloqueDatos.id_bloque);
+    marco.toggleAttribute("hidden", !region);
+    if (region) colocarRegion(marco, region);
+}
+
+function dibujarCajasActivas() {
+    const generales = document.getElementById("cajas-activas");
+    if (!documento || generales.hasAttribute("hidden")) return;
+
+    const regiones = document.createDocumentFragment();
+    for (const bloque of documento.bloques) {
+        if (bloque.eliminado) continue;
+        const caja = regionesPorBloque.get(bloque.id_bloque);
+        if (!caja) continue;
+        const rectangulo = document.createElementNS(generales.namespaceURI, "rect");
+        colocarRegion(rectangulo, caja);
+        regiones.appendChild(rectangulo);
+    }
+    generales.replaceChildren(regiones);
 }
 
 function crearAjustesCaja(bloque, contenedor) {
@@ -225,7 +262,7 @@ function crearAjustesCaja(bloque, contenedor) {
 
         colocarBloque(bloque, contenedor);
         actualizarVisibilidad();
-        mostrarRegion(bloque, contenedor);
+        mostrarRegion(contenedor);
         marcarCambios();
     }
 
@@ -233,9 +270,5 @@ function crearAjustesCaja(bloque, contenedor) {
         campo.addEventListener("change", actualizarCaja);
     }
 
-    // Evita que el clic en los campos afecte a la selección del texto.
-    ajustes.addEventListener("click", function (evento) {
-        evento.stopPropagation();
-    });
     return ajustes;
 }

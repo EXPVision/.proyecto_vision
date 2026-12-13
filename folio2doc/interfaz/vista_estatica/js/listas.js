@@ -113,7 +113,7 @@ function actualizarAdvertencias() {
 
     for (const contenedor of contenedores) {
         const bloque = contenedor.bloqueDatos;
-        const aviso = contenedor.querySelector(".aviso-caja");
+        const aviso = contenedor.herramientasBloque.querySelector(".aviso-caja");
         let cantidad = 0;
 
         if (!bloque.eliminado && Array.isArray(bloque.bbox_px)) {
@@ -123,10 +123,12 @@ function actualizarAdvertencias() {
 
         if (cantidad > 1) {
             contenedor.classList.add("caja-duplicada");
+            aviso.hidden = false;
             aviso.textContent = "⚠ Caja compartida (" + cantidad + ")";
             aviso.title = "Hay " + cantidad + " textos asociados a las mismas coordenadas. Revisa la fotografía: pueden ser fragmentos legítimos o un error de segmentación.";
         } else {
             contenedor.classList.remove("caja-duplicada");
+            aviso.hidden = true;
             aviso.textContent = "";
             aviso.title = "";
         }

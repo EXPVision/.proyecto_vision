@@ -5,6 +5,7 @@ let carga = 0;
 let fotoLocal;
 let leyendo = false;
 let cargaPendiente = false;   // true si Qwen todavía no está cargado en el servidor
+let soloCajas = false;
 let esquinas = [];
 let esquinasAnteriores = [];
 let anchoOriginal;
@@ -12,6 +13,7 @@ let altoOriginal;
 let ajustando = false;
 let aplicando = false;
 let esquinaActiva = null;
+let vista = "contorno";
 
 async function respuestaJSON(respuesta) {
     if (!respuesta.ok) {
@@ -50,7 +52,6 @@ function esquinasIniciales(datos) {
                  - (b[1] - a[1]) * (c[0] - b[0]);
         });
 
-        // Se comprueba la convexidad del contorno.
         const convexo = giros.every(giro => giro > 0) || giros.every(giro => giro < 0);
 
         // Se calcula el área del cuadrilátero.
@@ -82,44 +83,104 @@ function esquinasIniciales(datos) {
 function dibujarEsquinas() {
     elemento("poligono").setAttribute("points", esquinas.map(punto => punto.join(",")).join(" "));
 
+    const escala = elemento("ajuste").getScreenCTM()?.a;
+
     document.querySelectorAll(".esquina").forEach((circulo, indice) => {
         circulo.setAttribute("cx", esquinas[indice][0]);
         circulo.setAttribute("cy", esquinas[indice][1]);
-        circulo.setAttribute("r", Math.max(anchoOriginal, altoOriginal) * 0.012);
+        if (escala > 0) circulo.setAttribute("r", 8 / escala);
     });
+}
+
+function mostrarVista() {
+    const preparada = Boolean(documentoId);
+    const contorno = vista === "contorno";
+    const error = preparada && !ajustando && elemento(vista).hasAttribute("data-error");
+
+    elemento("vista-vacia").hidden = preparada;
+    elemento("contorno").hidden = !preparada || !contorno || ajustando || error;
+    elemento("rectificada").hidden = !preparada || contorno || error;
+    elemento("error-vista").hidden = !error;
+    if (error) {
+        elemento("mensaje-vista").textContent = contorno
+            ? "No se pudo cargar el contorno."
+            : "No se pudo cargar el folio rectificado.";
+    }
+    elemento("ajuste").toggleAttribute("hidden", !ajustando);
+    elemento("ajustar").hidden = !preparada || !contorno || ajustando;
+    elemento("aplicar").hidden = !ajustando;
+    elemento("cancelar").hidden = !ajustando;
+    elemento("ver-contorno").disabled = !preparada || ajustando || leyendo;
+    elemento("ver-rectificada").disabled = !preparada || ajustando || leyendo;
+    elemento("ver-contorno").setAttribute("aria-pressed", contorno);
+    elemento("ver-rectificada").setAttribute("aria-pressed", !contorno);
 }
 
 function mostrarAjuste(activo) {
     ajustando = activo;
-
-    elemento("ajuste").toggleAttribute("hidden", !activo);
-    elemento("contorno").hidden = activo;
-    elemento("ajustar").hidden = activo;
-    elemento("aplicar").hidden = !activo;
-    elemento("cancelar").hidden = !activo;
+    mostrarVista();
     elemento("leer").disabled = activo;
+}
+
+function actualizarVistas() {
+    cargarVista("contorno");
+    cargarVista("rectificada");
+}
+
+function cargarVista(nombre) {
+    const imagen = elemento(nombre);
+    imagen.removeAttribute("data-error");
+    imagen.src = "/api/" + documentoId + "/" + nombre + "?t=" + Date.now();
+}
+
+for (const nombre of ["contorno", "rectificada"]) {
+    elemento(nombre).addEventListener("error", evento => {
+        evento.currentTarget.setAttribute("data-error", "");
+        mostrarVista();
+    });
+}
+
+elemento("recargar-vista").onclick = () => {
+    cargarVista(vista);
+    mostrarVista();
+    elemento("ver-" + vista).focus();
+};
+
+function mostrarFoto(visible) {
+    elemento("foto").hidden = !visible;
+    elemento("datos-foto").hidden = !visible;
+    elemento("cambiar-foto").hidden = !visible;
+    elemento("cargar-foto").hidden = visible;
+}
+
+function bloquearCarga(bloqueada) {
+    elemento("archivo").disabled = bloqueada;
+    elemento("cambiar-foto").disabled = bloqueada;
+    elemento("seleccionar-foto").disabled = bloqueada;
 }
 
 async function preparar(archivo) {
     if (!archivo || leyendo || aplicando) return;
     ajustando = false;
-    elemento("ajuste").setAttribute("hidden", "");
-    elemento("ajustar").hidden = true;
-    elemento("aplicar").hidden = true;
-    elemento("cancelar").hidden = true;
+    esquinaActiva = null;
+    vista = "contorno";
     const turno = ++carga;
     documentoId = null;
     elemento("leer").disabled = true;
-    elemento("leer").textContent = "Reconocer líneas";
+    elemento("texto-leer").textContent = "Reconocer líneas";
     elemento("revisar").hidden = true;
-    elemento("contorno").hidden = true;
-    elemento("espera").hidden = false;
+    mostrarVista();
     elemento("espera").textContent = "Buscando las esquinas…";
+    elemento("espera").dataset.estado = "procesando";
     elemento("estado").textContent = "";
+    delete elemento("estado").dataset.estado;
     if (fotoLocal) URL.revokeObjectURL(fotoLocal);
     fotoLocal = URL.createObjectURL(archivo);
     elemento("foto").src = fotoLocal;
-    elemento("foto").hidden = false;
+    elemento("nombre-foto").textContent = archivo.name;
+    elemento("nombre-foto").title = archivo.name;
+    elemento("dimensiones-foto").textContent = "";
+    mostrarFoto(true);
     const formulario = new FormData();
     formulario.append("imagen", archivo);
     try {
@@ -130,24 +191,39 @@ async function preparar(archivo) {
         altoOriginal = datos.alto_px;
         esquinas = esquinasIniciales(datos);
 
-        elemento("ajustar").hidden = false;
-        elemento("contorno").src = "/api/" + documentoId + "/contorno";
-        elemento("contorno").hidden = false;
-        elemento("espera").hidden = true;
+        elemento("dimensiones-foto").textContent = anchoOriginal + " × " + altoOriginal + " px";
+        actualizarVistas();
+        mostrarVista();
         elemento("ajustar").disabled = false;
 
         if (datos.detectado) {
-            elemento("leer").textContent = "Reconocer líneas";
             elemento("estado").textContent = "Comprueba el contorno antes de reconocer las líneas.";
         } else {
-            elemento("leer").textContent = "Reconocer foto completa";
+            elemento("texto-leer").textContent = "Reconocer foto completa";
             elemento("estado").textContent = datos.aviso;
         }
         elemento("leer").disabled = false;
     } catch (error) {
-        if (turno === carga) elemento("espera").textContent = error.message;
+        if (turno === carga) {
+            mostrarFoto(false);
+            URL.revokeObjectURL(fotoLocal);
+            fotoLocal = null;
+            elemento("foto").removeAttribute("src");
+            elemento("espera").textContent = error.message;
+            elemento("espera").dataset.estado = "error";
+        }
     }
 }
+
+elemento("ver-contorno").onclick = () => {
+    vista = "contorno";
+    mostrarVista();
+};
+
+elemento("ver-rectificada").onclick = () => {
+    vista = "rectificada";
+    mostrarVista();
+};
 
 elemento("ajustar").onclick = () => {
     esquinasAnteriores = esquinas.map(punto => [...punto]);
@@ -161,11 +237,16 @@ elemento("ajustar").onclick = () => {
     imagen.setAttribute("width", anchoOriginal);
     imagen.setAttribute("height", altoOriginal);
 
-    dibujarEsquinas();
     mostrarAjuste(true);
+    dibujarEsquinas();
 
     elemento("estado").textContent = "Arrastra las cuatro esquinas hasta los límites del folio.";
+    delete elemento("estado").dataset.estado;
 };
+
+new ResizeObserver(() => {
+    if (ajustando) dibujarEsquinas();
+}).observe(elemento("ajuste"));
 
 document.querySelectorAll(".esquina").forEach(circulo => {
     circulo.onpointerdown = evento => {
@@ -209,14 +290,16 @@ elemento("cancelar").onclick = () => {
     esquinaActiva = null;
     mostrarAjuste(false);
     elemento("estado").textContent = "Se conserva el contorno aplicado anteriormente.";
+    delete elemento("estado").dataset.estado;
 };
 
 elemento("aplicar").onclick = async () => {
     aplicando = true;
     elemento("aplicar").disabled = true;
     elemento("cancelar").disabled = true;
-    elemento("archivo").disabled = true;
+    bloquearCarga(true);
     elemento("estado").textContent = "Corrigiendo el contorno...";
+    elemento("estado").dataset.estado = "procesando";
 
     try {
         const ruta = "/api/" + documentoId + "/contorno";
@@ -229,23 +312,27 @@ elemento("aplicar").onclick = async () => {
 
         esquinas = datos.esquinas;
 
-        elemento("contorno").src = ruta + "?t=" + Date.now();
-        elemento("leer").textContent = "Reconocer líneas";
+        actualizarVistas();
+        elemento("texto-leer").textContent = "Reconocer líneas";
 
         mostrarAjuste(false);
 
         elemento("estado").textContent = "Contorno corregido. Ya puedes reconocer el documento.";
+        delete elemento("estado").dataset.estado;
 
     } catch (error) {
         elemento("estado").textContent = error.message;
+        elemento("estado").dataset.estado = "error";
 
     } finally {
         aplicando = false;
         elemento("aplicar").disabled = false;
         elemento("cancelar").disabled = false;
-        elemento("archivo").disabled = false;
+        bloquearCarga(false);
     }
 };
+
+elemento("seleccionar-foto").onclick = elemento("cambiar-foto").onclick = () => elemento("archivo").click();
 
 elemento("archivo").onchange = evento => {
     const archivo = evento.target.files[0];
@@ -253,8 +340,14 @@ elemento("archivo").onchange = evento => {
     preparar(archivo);
 };
 const zona = elemento("zona");
-zona.ondragover = evento => { evento.preventDefault(); zona.classList.add("activa"); };
-zona.ondragleave = () => zona.classList.remove("activa");
+zona.ondragover = evento => {
+    evento.preventDefault();
+    evento.dataTransfer.dropEffect = leyendo || aplicando ? "none" : "copy";
+    if (!leyendo && !aplicando) zona.classList.add("activa");
+};
+zona.ondragleave = evento => {
+    if (!zona.contains(evento.relatedTarget)) zona.classList.remove("activa");
+};
 zona.ondrop = evento => {
     evento.preventDefault();
     zona.classList.remove("activa");
@@ -262,21 +355,22 @@ zona.ondrop = evento => {
 };
 elemento("leer").onclick = async () => {
     leyendo = true;
+    mostrarVista();
     elemento("ajustar").disabled = true;
-    elemento("archivo").disabled = true;
+    bloquearCarga(true);
     elemento("leer").disabled = true;
-    elemento("leer").textContent = "Procesando...";
-    elemento("estado").textContent = "Reconociendo el documento...";
+    elemento("texto-leer").textContent = "Procesando...";
+    elemento("estado").textContent = "Procesando el folio…";
+    elemento("estado").dataset.estado = "procesando";
 
-    if (cargaPendiente) {
-        elemento("estado").textContent += " La primera carga del modelo puede tardar más de lo habitual.";
-    }
+    actualizarMensajeReconocimiento();
+    const modal = elemento("modal-reconocimiento");
+    modal.showModal();
+    let siguiente = elemento("leer");
 
     try {
         const ruta = "/api/" + documentoId + "/reconocer";
         const datos = await respuestaJSON(await fetch(ruta, {method: "POST"}));
-
-        elemento("equipo").textContent = datos.modelo;
 
         let resumen = datos.lineas + " líneas · " + datos.segundos + " s";
 
@@ -285,25 +379,46 @@ elemento("leer").onclick = async () => {
         }
 
         elemento("estado").textContent = resumen;
-        elemento("leer").textContent = "Reconocimiento completado";
+        delete elemento("estado").dataset.estado;
+        elemento("texto-leer").textContent = "Reconocimiento completado";
         elemento("revisar").href = "/documentos/" + documentoId + "/";
         elemento("revisar").hidden = false;
+        siguiente = elemento("revisar");
 
     } catch (error) {
         elemento("estado").textContent = error.message;
-        elemento("leer").textContent = "Reintentar reconocimiento";
+        elemento("estado").dataset.estado = "error";
+        elemento("texto-leer").textContent = "Reintentar reconocimiento";
         elemento("leer").disabled = false;
         elemento("ajustar").disabled = false;
 
     } finally {
         leyendo = false;
-        elemento("archivo").disabled = false;
-        actualizarCarga();
+        bloquearCarga(false);
+        mostrarVista();
+        modal.close();
+        siguiente.focus({preventScroll: true});
+        actualizarCarga().catch(() => { /* Se conserva la información del equipo. */ });
     }
 };
+
+elemento("modal-reconocimiento").addEventListener("cancel", evento => evento.preventDefault());
+
+function actualizarMensajeReconocimiento() {
+    elemento("titulo-reconocimiento").textContent = soloCajas ? "Detectando líneas" : "Reconociendo el folio";
+    elemento("mensaje-reconocimiento").textContent = soloCajas
+        ? "Se están localizando las cajas para la transcripción manual."
+        : cargaPendiente
+            ? "Esta solicitud puede incluir la carga del modelo de transcripción."
+            : "Se están procesando las líneas manuscritas.";
+}
+
 function actualizarCarga() {
     return fetch("/api/equipo").then(respuestaJSON).then(datos => {
         cargaPendiente = datos.carga_pendiente;
+        // El contrato de /api/equipo identifica el modo solo cajas mediante esta etiqueta.
+        soloCajas = datos.equipo === "Solo cajas · transcripción manual";
+        if (leyendo) actualizarMensajeReconocimiento();
         return datos;
     });
 }
@@ -311,3 +426,34 @@ function actualizarCarga() {
 actualizarCarga().then(datos => {
     elemento("equipo").textContent = datos.equipo;
 }).catch(() => { elemento("equipo").textContent = "Equipo sin identificar"; });
+
+elemento("como-funciona").addEventListener("click", async evento => {
+    if (evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+    evento.preventDefault();
+    const enlace = evento.currentTarget;
+    const contenido = elemento("contenido-ayuda");
+    const estado = elemento("estado-ayuda");
+    const alternativa = elemento("ayuda-aparte");
+
+    elemento("modal-ayuda").showModal();
+    if (contenido.firstElementChild || estado.getAttribute("aria-busy") === "true") return;
+
+    estado.textContent = "Cargando las etapas…";
+    estado.setAttribute("aria-busy", "true");
+    alternativa.hidden = true;
+
+    try {
+        const respuesta = await fetch(enlace.href);
+        if (!respuesta.ok) throw new Error();
+        const pagina = new DOMParser().parseFromString(await respuesta.text(), "text/html");
+        const etapas = pagina.querySelector(".etapas-flujo");
+        if (!etapas) throw new Error();
+        contenido.appendChild(etapas);
+        estado.hidden = true;
+    } catch {
+        estado.textContent = "No se pudo cargar la ayuda.";
+        alternativa.hidden = false;
+    } finally {
+        estado.removeAttribute("aria-busy");
+    }
+});

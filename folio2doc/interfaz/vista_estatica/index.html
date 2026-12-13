@@ -3,48 +3,89 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Folio2Doc · Vista previa</title>
+    <title>Revisión · F2D</title>
+    <script src="/ui/tema.js"></script>
+    <link rel="icon" type="image/svg+xml" href="/ui/logo.svg" />
+    <link rel="stylesheet" href="/ui/identidad.css" />
+    <link rel="stylesheet" href="/ui/modales.css" />
     <link rel="stylesheet" href="static/estilos.css" />
   </head>
   <body>
     <header>
-      <a id="nueva-foto" href="/" hidden>Nueva foto</a>
-      <strong>Folio2Doc · Revisión</strong>
-      <span
-        id="fuentes"
-        title="Archivos utilizados para construir el documento"
-      ></span>
-      <div class="herramientas">
-        <span id="estado">Cargando documento...</span>
-        <button id="anadir" type="button" aria-pressed="false">
-          Añadir caja
+      <div class="cabecera-editor">
+        <strong class="marca"><img src="/ui/logo.svg" alt="" /> F2D <span>· Sistema HTR</span></strong>
+        <a id="nueva-foto" class="boton" href="/" hidden>
+          <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#foto"></use></svg> Nueva foto
+        </a>
+        <span id="fuentes" aria-label="Información del reconocimiento"></span>
+        <button id="selector-tema" class="selector-tema" type="button" aria-label="Tema oscuro" aria-pressed="false">
+          <svg class="icono-sol" aria-hidden="true"><use href="/ui/iconos-tema.svg#sol"></use></svg>
+          <svg class="icono-luna" aria-hidden="true"><use href="/ui/iconos-tema.svg#luna"></use></svg>
         </button>
-        <button id="guardar" type="button">Guardar correcciones</button>
-        <label class="mostrar-eliminados">
-          <input id="mostrar-eliminados" type="checkbox" /> Mostrar eliminados
-        </label>
-        <select id="formato" aria-label="Formato de exportación"></select>
-        <button id="exportar" type="button">Exportar</button>
-        <a id="archivo" href="archivo" target="_blank" rel="noopener" hidden
-          >Abrir archivo</a
-        >
+      </div>
+      <div class="herramientas">
+        <div class="grupo-herramientas" role="group" aria-label="Edición">
+          <button id="anadir" class="boton-herramienta" type="button" aria-pressed="false">
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#anadir"></use></svg> Añadir caja
+          </button>
+          <label class="mostrar-eliminados">
+            <input id="mostrar-eliminados" type="checkbox" /> Mostrar eliminados
+          </label>
+        </div>
+        <div class="grupo-herramientas" role="group" aria-label="Guardar y exportar">
+          <button id="guardar" class="boton-principal" type="button">
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#guardar"></use></svg> Guardar correcciones
+          </button>
+          <button id="exportar" class="boton-principal" type="button" aria-haspopup="dialog" disabled>
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#exportar"></use></svg> Exportar
+          </button>
+          <a id="archivo" class="boton" href="archivo" target="_blank" rel="noopener" hidden>
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#abrir"></use></svg> Abrir archivo
+          </a>
+        </div>
+        <span id="estado" role="status" data-estado="procesando">Cargando documento...</span>
       </div>
     </header>
     <div class="columnas">
-      <section class="panel">
-        <h2>Imagen de revisión</h2>
-        <div class="foto">
-          <img id="imagen" src="imagen" alt="Fotografía de los apuntes" />
-          <div id="marco"></div>
+      <section class="panel" id="panel-imagen">
+        <div class="cabecera-panel">
+          <div class="cabecera-visor">
+            <h2>Imagen de revisión</h2>
+            <div class="herramientas-visor" role="group" aria-label="Herramientas de imagen">
+              <button id="zoom-menos" type="button" aria-label="Reducir zoom" title="Reducir zoom">
+                <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#menos"></use></svg>
+              </button>
+              <output id="porcentaje-zoom" aria-label="Zoom respecto al ajuste al visor">100 %</output>
+              <button id="zoom-mas" type="button" aria-label="Aumentar zoom" title="Aumentar zoom">
+                <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#mas"></use></svg>
+              </button>
+              <button id="ajustar-imagen" type="button" aria-label="Ajustar imagen al visor" title="Ajustar imagen al visor">
+                <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#ajustar"></use></svg>
+              </button>
+              <button id="mostrar-cajas" type="button" aria-pressed="false" aria-label="Mostrar todas las cajas activas" title="Mostrar u ocultar las cajas activas">
+                <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#cajas"></use></svg>
+              </button>
+            </div>
+          </div>
+          <p id="instruccion-foto" class="nota">Selecciona un bloque para ver su región o usa «Añadir caja».</p>
         </div>
-        <p id="instruccion-foto" class="nota">
-          Selecciona un fragmento del documento para ver su región. Para añadir
-          texto, pulsa «Añadir caja» y luego haz clic donde empieza en la
-          fotografía.
-        </p>
+        <div class="lienzo visor-imagen" role="region" aria-label="Visor desplazable de la imagen" tabindex="0">
+          <div class="encuadre">
+            <div class="foto">
+              <img id="imagen" src="imagen" alt="Fotografía de los apuntes" />
+              <svg id="regiones-imagen" preserveAspectRatio="none" aria-hidden="true">
+                <g id="cajas-activas" hidden></g>
+                <rect id="marco" hidden />
+              </svg>
+            </div>
+          </div>
+        </div>
       </section>
+      <div id="separador-editor" role="separator" aria-label="Ancho del panel de imagen" aria-orientation="vertical"
+        aria-controls="panel-imagen" aria-valuemin="32" aria-valuemax="68" aria-valuenow="44" tabindex="0"></div>
       <section class="panel">
-        <h2>Documento editable</h2>
+        <div class="cabecera-panel">
+          <h2>Documento editable</h2>
           <div class="formato-documento">
             <label>Fuente
               <select id="fuente-documento">
@@ -78,19 +119,57 @@
               Numerar páginas
             </label>
           </div>
-        <main class="hoja" id="documento"></main>
-        <p class="nota">
-          El amarillo señala texto «[ilegible]» o cajas con coordenadas
-          exactamente iguales. Cada lista puede tener su propio marcador; la
-          numeración consecutiva se reinicia al cambiar de grupo. Los eliminados
-          no salen en la exportación.
-        </p>
+          <div class="barra-contextual" role="group" aria-label="Herramientas del bloque">
+            <p id="ayuda-bloque" class="nota">Selecciona un bloque para editar su tipo o sus opciones.</p>
+            <div id="herramientas-bloque"></div>
+          </div>
+        </div>
+        <div class="lienzo lienzo-documento">
+          <main class="hoja" id="documento"></main>
+          <p class="nota leyenda-documento">
+            El amarillo señala texto ilegible o cajas con coordenadas repetidas.
+            La numeración se reinicia al cambiar de grupo. Los bloques eliminados quedan fuera de la exportación.
+          </p>
+        </div>
       </section>
     </div>
+    <dialog id="modal-exportacion" class="modal" aria-labelledby="titulo-exportacion" aria-describedby="ayuda-exportacion">
+      <h2 id="titulo-exportacion">Exportar documento</h2>
+      <p id="ayuda-exportacion">Elige el formato del archivo.</p>
+      <form id="formulario-exportacion">
+        <fieldset class="formatos-exportacion" aria-label="Formatos disponibles">
+          <label class="opcion-formato">
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#docx"></use></svg>
+            <span><strong>DOCX</strong><small>Microsoft Word</small></span>
+            <input type="radio" name="formato" value="docx" required checked autofocus />
+          </label>
+          <label class="opcion-formato">
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#odt"></use></svg>
+            <span><strong>ODT</strong><small>LibreOffice Writer</small></span>
+            <input type="radio" name="formato" value="odt" required />
+          </label>
+          <label class="opcion-formato">
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#pdf"></use></svg>
+            <span><strong>PDF</strong><small>Documento de formato fijo</small></span>
+            <input type="radio" name="formato" value="pdf" required />
+          </label>
+          <label class="opcion-formato">
+            <svg aria-hidden="true"><use href="/ui/acciones-editor.svg#html"></use></svg>
+            <span><strong>HTML</strong><small>Documento web</small></span>
+            <input type="radio" name="formato" value="html" required />
+          </label>
+        </fieldset>
+        <div class="acciones-modal">
+          <button id="cancelar-exportacion" type="button">Cancelar</button>
+          <button class="boton-principal" type="submit">Exportar</button>
+        </div>
+      </form>
+    </dialog>
     <script src="static/js/estado.js" defer></script>
     <script src="static/js/listas.js" defer></script>
     <script src="static/js/cajas.js" defer></script>
     <script src="static/js/bloques.js" defer></script>
+    <script src="/ui/visor-editor.js" defer></script>
     <script src="static/js/app.js" defer></script>
   </body>
 </html>

@@ -219,19 +219,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Path personal del modelo kraken
-/folio2doc/config/config.json
-
 # Archivos temporales y documentos generados
 /folio2doc/temporales/
 /folio2doc/resultados/
 
-# Caché de Python
-__pycache__/
-*.pyc
-
 # Modelos y archivos pesados
 *.safetensors
-
-# Archivos generados por Folio2Doc
-/folio2doc/resultados/
