@@ -1,9 +1,10 @@
 """Analiza la organización del texto reconocido en la fotografía."""
 
+import re
+from statistics import median
+
 import cv2 as cv
 import numpy as np
-import re                                   # Expresiones regulares
-from statistics import median
 
 from folio2doc.documento.formato_listas import tiene_marcador_lista
 
@@ -124,7 +125,7 @@ def tiene_subrayado(imagen, caja: list) -> bool:
     return subrayado
 
 
-def calcular_altura_tipica(lineas:list) -> float:
+def calcular_altura_tipica(lineas: list) -> float:
     """Devuelve el alto que suelen tener las cajas del folio."""
 
     alturas = []
@@ -213,25 +214,25 @@ def separar_fecha(texto: str) -> tuple:
 
 def clasificar_fragmento(texto: str, primero: bool, separado_antes: bool, separado_despues: bool,
                         es_unico: bool, caja: list, altura_tipica: float, imagen) -> str:
-    """Decide si un fragmento es texto, lista, título o subtítulo."""
+    """Decide si un fragmento es texto, lista, fecha, título o subtítulo."""
 
     tipo = "texto"
+    altura_linea = caja[3] - caja[1]
 
-    if tiene_marcador_lista(texto):
+    if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}", texto):
+        tipo = "fecha"
+
+    elif tiene_marcador_lista(texto):
         tipo = "lista"
 
-    else:
-        altura_linea = caja[3] - caja[1]
+    elif "[ilegible]" not in texto.lower():
 
         if es_posible_titulo(texto, primero, separado_antes, separado_despues, altura_linea, altura_tipica):
             tipo = "titulo"
 
-        # El subrayado marca un subtítulo, salvo en el título principal (la primera línea).
-        titulo_principal = primero and tipo == "titulo"
-
-        # El subrayado se utiliza como pista adicional si no es un título
-        if es_unico and not titulo_principal:
-            if tiene_subrayado(imagen, caja):
+        # El subrayado permite identificar un subtítulo.
+        if es_unico and tiene_subrayado(imagen, caja):
+            if not (primero and tipo == "titulo"):
                 tipo = "subtitulo"
 
     return tipo
@@ -254,7 +255,7 @@ def crear_bloques_fragmento(tipo: str, texto: str, linea: dict, indice_fragmento
             "texto": fecha,
             "lineas_ids": [linea["id"]],
             "fragmento_id": indice_fragmento + 1,
-            "separacion_antes": separado_antes,     # El SEPARACION_EXTRA se aplica a la fecha (si no se encuentra al inicio del texto)
+            "separacion_antes": separado_antes,
             "requiere_revision": True
         })
 
@@ -345,18 +346,26 @@ def analizar_estructura(lineas: list, imagen=None) -> list:
         x_minimo, ancho_contenido = calcular_extremos_horizontales(lineas)  # x_minimo: coordenada x más a la izquierda de todas las cajas.
                                                                             # ancho_contenido: el ancho total del área de texto.
 
+        # Las fechas independientes y las líneas ilegibles no condicionan la posición del título.
+        primera_linea = True
+
         for indice_linea, linea in enumerate(lineas):
             separacion_antes, separacion_despues = calcular_separaciones(lineas, indice_linea, umbral)
             sangria = calcular_sangria(linea["bbox_px"], x_minimo, ancho_contenido)
 
             bloques.extend(crear_bloques_linea(
                 linea,
-                indice_linea == 0,
+                primera_linea,
                 separacion_antes,
                 separacion_despues,
                 altura_tipica,
-                sangria,    # Ayuda a identificar listas
+                sangria,
                 imagen
             ))
+
+            texto = linea["texto_actual"].strip()
+
+            if texto and texto != "[ilegible]" and not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}", texto):
+                primera_linea = False
 
     return bloques

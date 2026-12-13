@@ -1,10 +1,142 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Conexiones de Folio2Doc</title><style>
-body{max-width:780px;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui;color:#192f27;background:#f6f8f5}
-details{border:1px solid #aec5b9;background:white;border-radius:8px;padding:.65rem 1rem}summary{cursor:pointer;font-weight:650}p{margin:.5rem 0} .flecha{text-align:center;color:#34674e}code{overflow-wrap:anywhere}
-</style><main><h1>De la fotografía al archivo</h1><p>Abre cada paso para ver qué función recibe los datos y qué devuelve.</p>
-<details open><summary>Fotografía · arrastrar o seleccionar</summary><p>El navegador envía un archivo con el campo <code>imagen</code> a <code>POST /api/preparar</code>. Python corrige el giro EXIF y asigna un identificador a esa carga.</p></details>
-<div class="flecha">↓</div><details><summary>Detección del folio · OpenCV</summary><p><code>prepocesamiento(imagen)</code>, del módulo del compañero, devuelve la imagen preprocesada y las esquinas detectadas. <code>dibujar_marco(imagen, esquinas)</code> devuelve la fotografía con el contorno verde para la primera pantalla. Si no encuentra las esquinas, se muestra una advertencia y se puede confirmar el reconocimiento de la foto completa preprocesada. El usuario pulsa el botón para iniciar Qwen.</p></details>
-<div class="flecha">↓</div><details><summary>Reconocimiento · detector de líneas y Qwen</summary><p><code>MotorFolio.procesar(imagen)</code> llama a <code>detectar_lineas</code>, recorta cada caja y pasa el recorte, el modelo y el procesador a <code>transcribir</code>. El modelo permanece en Python y se reutiliza. El evento final contiene una lista de objetos con <code>bbox_2d</code> en píxeles y <code>transcription</code>. La web recibe el recuento, segundos, modelo, GPU y pico de memoria asignada por PyTorch.</p></details>
-<div class="flecha">↓</div><details><summary>Revisión · cajas y texto editable</summary><p><code>preparar_documento</code> recibe el JSON, la imagen exacta que se reconoció y la carpeta de la revisión. Devuelve el documento, la imagen y la ruta de guardado. El editor presenta los bloques y <code>actualizar_bloques</code> conserva las correcciones y las marcas de eliminación.</p></details>
-<div class="flecha">↓</div><details><summary>Salida · HTML, ODT o DOCX</summary><p>Al exportar se envían los bloques actuales. Se preparan los marcadores de lista y <code>generar_documento(documento, formato, ruta_salida)</code> llama al exportador elegido. Devuelve la ruta del archivo que abre el navegador.</p></details></main></html>
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Conexiones de Folio2Doc</title
+  ><style>
+    body {
+      max-width: 780px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      font: 1rem/1.6 system-ui;
+      color: #192f27;
+      background: #f6f8f5;
+    }
+    details {
+      border: 1px solid #aec5b9;
+      background: white;
+      border-radius: 8px;
+      padding: 0.65rem 1rem;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+    }
+    p {
+      margin: 0.5rem 0;
+    }
+    .flecha {
+      text-align: center;
+      color: #34674e;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <main>
+    <h1>De la fotografía al archivo</h1>
+    <p>Abre cada paso para consultar su funcionamiento.</p>
+
+    <details>
+      <summary>Inicio de la aplicación</summary>
+      <p>
+        <code>main.py</code> configura e inicia el servidor FastAPI.
+        <code>app.py</code> conecta las pantallas del navegador con
+        los módulos de procesamiento.
+      </p>
+    </details>
+
+    <div class="flecha">↓</div>
+
+    <details open>
+      <summary>Fotografía · arrastrar o seleccionar</summary>
+      <p>
+        El navegador envía la fotografía a
+        <code>POST /api/preparar</code>.
+        Se corrige la orientación de la imagen y se crea una
+        carpeta independiente para el documento.
+      </p>
+    </details>
+
+    <div class="flecha">↓</div>
+
+    <details>
+      <summary>Preprocesamiento · OpenCV</summary>
+      <p>
+        <code>prepocesamiento</code> detecta las esquinas,
+        rectifica el folio y procesa la imagen.
+        <code>dibujar_marco</code> permite visualizar el
+        contorno detectado sobre la fotografía original.
+      </p>
+      <p>
+        Si el contorno no es correcto, se pueden ajustar
+        manualmente las cuatro esquinas antes del reconocimiento.
+        Si no se detecta el folio, se puede utilizar la fotografía
+        completa preprocesada.
+      </p>
+    </details>
+
+    <div class="flecha">↓</div>
+
+    <details>
+      <summary>Reconocimiento · detector de líneas y Qwen</summary>
+      <p>
+        Al solicitar el reconocimiento, se carga Qwen si todavía
+        no está disponible.
+        <code>reconocer_folio</code> detecta las líneas,
+        recorta sus regiones y transcribe su contenido.
+      </p>
+      <p>
+        El resultado se guarda en un JSON con las coordenadas
+        <code>bbox_2d</code> y las transcripciones
+        <code>transcription</code>.
+      </p>
+    </details>
+
+    <div class="flecha">↓</div>
+
+    <details>
+      <summary>Reconstrucción · estructura del documento</summary>
+      <p>
+        <code>construir_documento</code> valida las transcripciones
+        y sus coordenadas.
+        <code>analizar_estructura</code> clasifica los fragmentos
+        en fechas, títulos, subtítulos, texto y listas.
+      </p>
+    </details>
+
+    <div class="flecha">↓</div>
+
+    <details>
+      <summary>Revisión y edición</summary>
+      <p>
+        <code>preparar_documento</code> recupera una revisión
+        guardada o reconstruye el documento a partir del
+        reconocimiento original.
+      </p>
+      <p>
+        Se pueden corregir las transcripciones, cambiar el tipo
+        de bloque, añadir cajas, eliminar fragmentos y configurar
+        el formato general del documento.
+      </p>
+    </details>
+
+    <div class="flecha">↓</div>
+
+    <details>
+      <summary>Exportación · HTML, DOCX, ODT y PDF</summary>
+      <p>
+        Se guardan las correcciones, se descartan los bloques
+        eliminados y se preparan los marcadores de lista.
+        <code>generar_documento</code> selecciona el exportador
+        correspondiente al formato solicitado.
+      </p>
+      <p>
+        El archivo generado queda disponible para su descarga.
+        DOCX, ODT y PDF admiten numeración de páginas opcional.
+      </p>
+    </details>
+  </main>
+</html>

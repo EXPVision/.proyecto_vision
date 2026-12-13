@@ -1,13 +1,61 @@
 <!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Preparar folio · Folio2Doc</title><link rel="stylesheet" href="/ui/entrada.css">
-<header><strong>Folio2Doc</strong><a href="/ui/flujo.html" target="_blank">Cómo funciona</a></header>
-<main><h1>Preparar el folio</h1>
-<div class="paneles">
-<section><h2>Fotografía</h2><label id="zona">Arrastra la imagen aquí o selecciona un archivo
-<input id="archivo" type="file" accept="image/*"></label><img id="foto" hidden alt="Fotografía seleccionada"></section>
-<section><h2>Contorno detectado</h2><div class="marco"><img id="contorno" hidden alt="Fotografía con el contorno verde de la hoja"><span id="espera">Aparecerá al cargar la fotografía.</span></div></section>
-</div>
-<footer><span id="equipo"></span>
-<button id="leer" disabled>Reconocer líneas</button><a id="revisar" hidden>Revisar documento →</a></footer>
-<p id="estado" role="status"></p></main><script src="/ui/entrada.js"></script></html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Preparar folio · Folio2Doc</title
+  ><link rel="stylesheet" href="/ui/entrada.css" />
+  <header>
+    <strong>Folio2Doc</strong
+    ><a href="/ui/flujo.html" target="_blank">Cómo funciona</a>
+  </header>
+  <main>
+    <h1>Preparar el folio</h1>
+    <div class="paneles">
+      <section>
+        <h2>Fotografía</h2>
+        <label id="zona"
+          >Arrastra la imagen aquí o selecciona un archivo
+          <input id="archivo" type="file" accept="image/*" /></label
+        ><img id="foto" hidden alt="Fotografía seleccionada" />
+      </section>
+      <section>
+        <h2>Contorno detectado</h2>
+
+        <div class="marco">
+          <img
+            id="contorno"
+            hidden
+            alt="Fotografía con el contorno verde de la hoja"
+          />
+
+          <svg id="ajuste" hidden>
+            <image id="imagen-ajuste"></image>
+            <polygon id="poligono"></polygon>
+
+            <circle class="esquina" data-indice="0"></circle>
+            <circle class="esquina" data-indice="1"></circle>
+            <circle class="esquina" data-indice="2"></circle>
+            <circle class="esquina" data-indice="3"></circle>
+          </svg>
+
+          <span id="espera">Aparecerá al cargar la fotografía.</span>
+        </div>
+
+        <div class="acciones-contorno">
+          <button id="ajustar" hidden>Ajustar contorno</button>
+          <button id="aplicar" hidden>Aplicar corrección</button>
+          <button id="cancelar" hidden>Cancelar</button>
+        </div>
+      </section>
+    </div>
+    <footer>
+      <span id="equipo"></span>
+      <button id="leer" disabled>Reconocer líneas</button
+      ><a id="revisar" hidden>Revisar documento →</a>
+    </footer>
+    <p id="estado" role="status"></p>
+  </main>
+  <script src="/ui/entrada.js"></script>
+</html>

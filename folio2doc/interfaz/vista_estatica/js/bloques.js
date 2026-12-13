@@ -1,6 +1,141 @@
 // Edición de texto, títulos, listas y borrado o restauración de bloques.
 
-function crearBloque(bloque) {
+function unirConAnterior(contenedor) {
+    const bloque = contenedor.bloqueDatos;
+    let anterior = contenedor.previousElementSibling;
+    while (anterior && anterior.bloqueDatos.eliminado) {
+        anterior = anterior.previousElementSibling;
+    }
+
+    if (!anterior || bloque.eliminado) {
+        return;
+    }
+
+    const superior = anterior.bloqueDatos;
+    const fragmentos = documento.bloques.filter(fragmento => fragmento.unido_a === bloque.id_bloque);
+    const textoAnterior = superior.texto;
+    superior.texto = [superior.texto.trim(), bloque.texto.trim()].filter(Boolean).join(" ");
+    superior.uniones ??= [];
+    superior.uniones.push({
+        absorbido: bloque.id_bloque,
+        fragmentos: fragmentos.map(fragmento => fragmento.id_bloque),
+        texto_anterior: textoAnterior,
+        texto_unido: superior.texto
+    });
+    anterior.querySelector(".contenido").textContent = superior.texto;
+    anterior.classList.toggle("sospechoso", superior.texto.includes("[ilegible]"));
+
+    for (const fragmento of fragmentos) {
+        fragmento.unido_a = superior.id_bloque;
+    }
+    bloque.unido_a = superior.id_bloque;
+    bloque.eliminado = true;
+    contenedor.classList.add("eliminado");
+
+    actualizarVisibilidad();
+    mostrarRegion(superior, anterior);
+    marcarCambios();
+}
+
+function costesEdicion(origen, destino) {
+    let costes = Array.from({ length: destino.length + 1 }, (_, indice) => indice);
+    for (let i = 0; i < origen.length; i++) {
+        let diagonal = costes[0]++;
+        for (let j = 0; j < destino.length; j++) {
+            const anterior = costes[j + 1];
+            costes[j + 1] = Math.min(anterior + 1, costes[j] + 1,
+                diagonal + (origen[i] === destino[j] ? 0 : 1));
+            diagonal = anterior;
+        }
+    }
+    return costes;
+}
+
+function repartirTextoUnido(operacion, texto, textoAbsorbido) {
+    const original = Array.from(operacion.texto_unido);
+    const corregido = Array.from(texto);
+    const frontera = Array.from(operacion.texto_anterior.trim()).length;
+
+    if (texto === operacion.texto_unido) {
+        return [operacion.texto_anterior, textoAbsorbido];
+    }
+
+    let inicio = 0;
+    while (inicio < frontera && original[inicio] === corregido[inicio]) {
+        inicio++;
+    }
+    let fin = 0;
+    while (fin < original.length - frontera && fin < corregido.length - inicio &&
+           original[original.length - 1 - fin] === corregido[corregido.length - 1 - fin]) {
+        fin++;
+    }
+    const zona = corregido.slice(inicio, corregido.length - fin);
+    const izquierda = original.slice(inicio, frontera);
+    const derecha = original.slice(frontera, original.length - fin);
+    const proporcion = izquierda.length / Math.max(1, izquierda.length + derecha.length);
+    const estimado = proporcion * zona.length;
+    // Se acota el coste de alinear reescrituras extensas.
+    const alinear = original.length - inicio - fin > 0 &&
+        zona.length * (izquierda.length + derecha.length) <= 4000000;
+    const antes = alinear ? costesEdicion(izquierda, zona) : null;
+    const despues = alinear ? costesEdicion(derecha.reverse(), zona.slice().reverse()) : null;
+    let mejorCoste = Infinity;
+    let mejorDistancia = Infinity;
+    let corte = 0;
+    for (let i = 0; i <= zona.length; i++) {
+        const absoluto = inicio + i;
+        const entrePalabras = absoluto === 0 || absoluto === corregido.length ||
+            /\s/.test(corregido[absoluto - 1]) || /\s/.test(corregido[absoluto]);
+        const coste = alinear ? antes[i] + despues[zona.length - i] : 0;
+        const distancia = Math.abs(i - estimado);
+        if (entrePalabras && (coste < mejorCoste || (coste === mejorCoste && distancia < mejorDistancia))) {
+            mejorCoste = coste;
+            mejorDistancia = distancia;
+            corte = i;
+        }
+    }
+    const indice = inicio + (mejorCoste === Infinity ? Math.round(estimado) : corte);
+    return [corregido.slice(0, indice).join(""), corregido.slice(indice).join("")];
+}
+
+function deshacerUnion(contenedor) {
+    const superior = contenedor.bloqueDatos;
+    const operacion = superior.uniones?.at(-1);
+    if (!operacion || superior.eliminado) {
+        return;
+    }
+
+    const anterior = [...contenedor.parentElement.children].find(
+        elemento => elemento.bloqueDatos?.id_bloque === operacion.absorbido
+    );
+    if (anterior?.bloqueDatos.unido_a !== superior.id_bloque) {
+        return;
+    }
+
+    const restaurado = anterior.bloqueDatos;
+    const [textoSuperior, textoRestaurado] = repartirTextoUnido(operacion, superior.texto, restaurado.texto);
+
+    superior.uniones.pop();
+    superior.texto = textoSuperior;
+    restaurado.texto = textoRestaurado;
+    restaurado.eliminado = false;
+    delete restaurado.unido_a;
+    const fragmentos = new Set(operacion.fragmentos);
+    for (const fragmento of documento.bloques) {
+        if (fragmentos.has(fragmento.id_bloque)) {
+            fragmento.unido_a = restaurado.id_bloque;
+        }
+    }
+
+    const actualizado = crearBloque(superior, false);
+    contenedor.replaceWith(actualizado);
+    anterior.replaceWith(crearBloque(restaurado, false));
+    actualizarVisibilidad();
+    mostrarRegion(superior, actualizado);
+    marcarCambios();
+}
+
+function crearBloque(bloque, limpiarLista = true) {
     const contenedor = document.createElement("div");
     contenedor.className = "bloque " + bloque.tipo;
     contenedor.bloqueDatos = bloque;
@@ -10,7 +145,7 @@ function crearBloque(bloque) {
         bloque.marcador_lista = detectarEstiloLista(bloque.texto);
     }
 
-    if (bloque.tipo == "lista") {
+    if (limpiarLista && bloque.tipo == "lista") {
         bloque.texto = limpiarPrefijoLista(bloque.texto);
     }
 
@@ -132,9 +267,13 @@ function crearBloque(bloque) {
 
     eliminar.addEventListener("click", function (evento) {
         evento.stopPropagation();
+        if (bloque.unido_a) {
+            return;
+        }
         bloque.eliminado = !bloque.eliminado;
         selector.disabled = bloque.eliminado;
         selectorMarcador.disabled = bloque.eliminado;
+        separacion.disabled = bloque.eliminado;
         contenedor.classList.toggle("eliminado", bloque.eliminado);
 
         if (bloque.eliminado) {
@@ -156,6 +295,48 @@ function crearBloque(bloque) {
         }
     });
 
+    // Permite corregir la separación detectada entre bloques.
+    const separacion = document.createElement("button");
+    separacion.type = "button";
+    separacion.className = "separar-bloque";
+    separacion.textContent = bloque.separacion_antes ? "Quitar espacio" : "Separar";
+    separacion.disabled = bloque.eliminado;
+    separacion.hidden = !["texto", "lista"].includes(bloque.tipo);
+
+    selector.addEventListener("change", function () {
+        separacion.hidden = !["texto", "lista"].includes(bloque.tipo);
+    });
+
+    separacion.addEventListener("click", function () {
+        bloque.separacion_antes = !bloque.separacion_antes;
+
+        contenedor.classList.toggle("separacion", bloque.separacion_antes);
+        separacion.textContent = bloque.separacion_antes ? "Quitar espacio" : "Separar";
+
+        actualizarMarcadores();
+        marcarCambios();
+    });
+
+    const unir = document.createElement("button");
+    unir.type = "button";
+    unir.className = "unir-bloque";
+    unir.textContent = "Unir con anterior";
+    unir.hidden = true;
+    unir.addEventListener("click", function (evento) {
+        evento.stopPropagation();
+        unirConAnterior(contenedor);
+    });
+
+    const deshacer = document.createElement("button");
+    deshacer.type = "button";
+    deshacer.className = "deshacer-union";
+    deshacer.textContent = "Deshacer unión";
+    deshacer.hidden = true;
+    deshacer.addEventListener("click", function (evento) {
+        evento.stopPropagation();
+        deshacerUnion(contenedor);
+    });
+
     const aviso = document.createElement("span");
     aviso.className = "aviso-caja";
 
@@ -165,6 +346,9 @@ function crearBloque(bloque) {
     acciones.appendChild(selectorMarcador);
     acciones.appendChild(aviso);
     acciones.appendChild(eliminar);
+    acciones.appendChild(separacion);
+    acciones.appendChild(unir);
+    acciones.appendChild(deshacer);
 
     const filaTexto = document.createElement("div");
     filaTexto.className = "fila-contenido";

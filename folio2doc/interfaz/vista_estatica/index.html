@@ -1,47 +1,96 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Folio2Doc · Vista previa</title>
-<link rel="stylesheet" href="static/estilos.css">
-</head>
-<body>
-<header>
-    <a id="nueva-foto" href="/" hidden>Nueva foto</a>
-    <strong>Folio2Doc · Revisión</strong>
-    <span id="fuentes" title="Archivos utilizados para construir el documento"></span>
-    <div class="herramientas">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Folio2Doc · Vista previa</title>
+    <link rel="stylesheet" href="static/estilos.css" />
+  </head>
+  <body>
+    <header>
+      <a id="nueva-foto" href="/" hidden>Nueva foto</a>
+      <strong>Folio2Doc · Revisión</strong>
+      <span
+        id="fuentes"
+        title="Archivos utilizados para construir el documento"
+      ></span>
+      <div class="herramientas">
         <span id="estado">Cargando documento...</span>
-        <button id="anadir" type="button" aria-pressed="false">Añadir caja</button>
+        <button id="anadir" type="button" aria-pressed="false">
+          Añadir caja
+        </button>
         <button id="guardar" type="button">Guardar correcciones</button>
         <label class="mostrar-eliminados">
-            <input id="mostrar-eliminados" type="checkbox"> Mostrar eliminados
+          <input id="mostrar-eliminados" type="checkbox" /> Mostrar eliminados
         </label>
         <select id="formato" aria-label="Formato de exportación"></select>
         <button id="exportar" type="button">Exportar</button>
-        <a id="archivo" href="archivo" target="_blank" rel="noopener" hidden>Abrir archivo</a>
-    </div>
-</header>
-<div class="columnas">
-    <section class="panel">
+        <a id="archivo" href="archivo" target="_blank" rel="noopener" hidden
+          >Abrir archivo</a
+        >
+      </div>
+    </header>
+    <div class="columnas">
+      <section class="panel">
         <h2>Imagen de revisión</h2>
         <div class="foto">
-            <img id="imagen" src="imagen" alt="Fotografía de los apuntes">
-            <div id="marco"></div>
+          <img id="imagen" src="imagen" alt="Fotografía de los apuntes" />
+          <div id="marco"></div>
         </div>
-        <p id="instruccion-foto" class="nota">Selecciona un fragmento del documento para ver su región. Para añadir texto, pulsa «Añadir caja» y luego haz clic donde empieza en la fotografía.</p>
-    </section>
-    <section class="panel">
+        <p id="instruccion-foto" class="nota">
+          Selecciona un fragmento del documento para ver su región. Para añadir
+          texto, pulsa «Añadir caja» y luego haz clic donde empieza en la
+          fotografía.
+        </p>
+      </section>
+      <section class="panel">
         <h2>Documento editable</h2>
+          <div class="formato-documento">
+            <label>Fuente
+              <select id="fuente-documento">
+                <option>Times New Roman</option>
+                <option>Arial</option>
+                <option>Courier New</option>
+              </select>
+            </label>
+
+            <label>Tamaño de letra
+              <select id="tamano-letra">
+                <option>10</option>
+                <option>11</option>
+                <option>12</option>
+                <option>14</option>
+                <option>16</option>
+              </select>
+            </label>
+
+            <label>Papel
+              <select id="tamano-folio">
+                <option>A3</option>
+                <option>A4</option>
+                <option>A5</option>
+                <option>Carta</option>
+              </select>
+            </label>
+
+            <label>
+              <input id="numerar-paginas" type="checkbox" checked />
+              Numerar páginas
+            </label>
+          </div>
         <main class="hoja" id="documento"></main>
-        <p class="nota">El amarillo señala texto «[ilegible]» o cajas con coordenadas exactamente iguales. Cada lista puede tener su propio marcador; la numeración consecutiva se reinicia al cambiar de grupo. Los eliminados no salen en la exportación.</p>
-    </section>
-</div>
+        <p class="nota">
+          El amarillo señala texto «[ilegible]» o cajas con coordenadas
+          exactamente iguales. Cada lista puede tener su propio marcador; la
+          numeración consecutiva se reinicia al cambiar de grupo. Los eliminados
+          no salen en la exportación.
+        </p>
+      </section>
+    </div>
     <script src="static/js/estado.js" defer></script>
     <script src="static/js/listas.js" defer></script>
     <script src="static/js/cajas.js" defer></script>
     <script src="static/js/bloques.js" defer></script>
     <script src="static/js/app.js" defer></script>
-</body>
+  </body>
 </html>

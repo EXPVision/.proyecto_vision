@@ -20,8 +20,12 @@ ESTILO_PREDETERMINADO = {
     "fuente": "Times New Roman",
     "tamano_pt": 12,
     "interlineado": 1.15,
-    "margen_mm": 20
+    "margen_mm": 20,
+    "numerar_paginas": True
 }
+
+# Tamaño de letra del número de página (va abajo y centrado en cualquier formato).
+TAMANO_NUMERO_PAGINA = 10
 
 # Formato de cada tipo de bloque, en proporción al tamaño de letra base (1 = igual que el texto normal).
 #   tamano: tamaño de letra del bloque.
@@ -44,6 +48,12 @@ FORMATO_BLOQUES = {
 # Espacio extra antes de un texto o una lista cuando se separó a mano en la revisión.
 SEPARACION_EXTRA = 0.8
 TIPOS_CON_SEPARACION = ("texto", "lista")
+
+
+def debe_numerar_paginas(estilo: dict) -> bool:
+    """Indica si el documento lleva número de página (las revisiones antiguas no traen este dato)."""
+
+    return estilo.get("numerar_paginas", ESTILO_PREDETERMINADO["numerar_paginas"])
 
 
 def medidas_bloque(tipo: str, separacion: bool, estilo: dict) -> dict:
@@ -77,7 +87,7 @@ def medidas_bloque(tipo: str, separacion: bool, estilo: dict) -> dict:
     return medidas
 
 
-# Función común para validad las cajas
+# Función común para validar las cajas.
 def validar_caja(caja: list[int | float], ancho: int, alto: int) -> list[int]:
     """Comprueba que una caja cabe en la imagen y la devuelve en píxeles enteros."""
 

@@ -1,25 +1,25 @@
 """Conecta las rutas con las funciones del programa."""
 
-import time
 import json
 import shutil
-import cv2 as cv
+import time
 from pathlib import Path
 from threading import RLock
 from uuid import UUID, uuid4
 
-# FasAPI define y gestiona las rutas
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import cv2 as cv
+import numpy as np
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
-from folio2doc.preprocesamiento.prepocesamiento import prepocesamiento, dibujar_marco
-from folio2doc.reconocimiento.detectar_lineas import detectar_lineas, ampliar_caja
-from folio2doc.documento.reconstruccion import cargar_lineas, validar_caja
+from folio2doc.documento.edicion import actualizar_bloques, actualizar_formato, guardar_json, guardar_revision
 from folio2doc.documento.generar_doc import EXPORTADORES, generar_documento
-from folio2doc.documento.edicion import actualizar_bloques, guardar_revision, guardar_json
-from folio2doc.documento.revision import abrir_imagen, comprobar_entradas, preparar_documento, crear_bloques_vacios
+from folio2doc.documento.reconstruccion import cargar_lineas, validar_caja
+from folio2doc.documento.revision import abrir_imagen, comprobar_entradas, crear_bloques_vacios, preparar_documento
+from folio2doc.preprocesamiento.prepocesamiento import dibujar_marco, prepocesamiento
+from folio2doc.reconocimiento.detectar_lineas import ampliar_caja, detectar_lineas
 
 # Directorios de la interfaz y de los resultados.
 BASE = Path(__file__).parent
@@ -70,7 +70,17 @@ def registrar_revision(ruta_json: Path, ruta_imagen: Path) -> UUID:
     # Se guardan los archivos con los nombres utilizados por el editor.
     imagen.save(ruta / "revision.png")
 
-    (ruta / "revision.json").write_bytes(ruta_json.read_bytes())
+    # Se normalizan las líneas al formato utilizado por el reconocimiento.
+    transcripciones = []
+
+    for linea in lineas:
+        transcripciones.append({
+            "bbox_2d": linea["bbox_px"],
+            "transcription": linea["texto"],
+            "confidence": linea["confidence"]
+        })
+
+    guardar_json(transcripciones, ruta / "revision.json")
 
     # Se registra la información disponible del reconocimiento previo.
     resumen = {
@@ -217,6 +227,61 @@ def comprobar_reconocimiento(ruta: Path) -> dict:
     return datos
 
 
+def comprobar_requisitos_qwen(modelo_id: str) -> str:
+    """Devuelve un aviso si el equipo no puede cargar Qwen, o un texto vacío si todo está listo."""
+
+    import torch
+    from huggingface_hub import snapshot_download
+
+    aviso = ""
+
+    if not torch.cuda.is_available():
+        aviso = "No se ha encontrado una GPU NVIDIA compatible (CUDA). Qwen la necesita para funcionar."
+
+    else:
+        try:
+            # local_files_only: solo mira si ya está descargado, sin conectarse a internet.
+            snapshot_download(modelo_id, local_files_only=True)
+
+        except OSError:
+            aviso = f"El modelo {modelo_id} no está descargado en este equipo. Descárgalo con conexión a internet y vuelve a intentarlo."
+
+    return aviso
+
+
+def mensaje_fallo_qwen(error: Exception) -> str:
+    """Convierte un fallo de Qwen en un mensaje que se entienda."""
+
+    mensaje = f"No se ha completado el reconocimiento. {error}"
+
+    if isinstance(error, ImportError):
+        mensaje = f"Falta una librería necesaria para ejecutar Qwen. {error}"
+
+    # PyTorch no tiene un error propio para esto: lo avisa dentro del texto del error.
+    if "out of memory" in str(error).lower():
+        mensaje = "La GPU no tiene memoria suficiente para Qwen. Cierra otros programas que la usen e inténtalo de nuevo."
+
+    return mensaje
+
+
+def validar_esquinas(esquinas: list, ancho: int, alto: int) -> np.ndarray:
+    """Comprueba que las cuatro esquinas forman un cuadrilátero válido."""
+
+    puntos = np.asarray(esquinas, dtype=np.float32)
+
+    if puntos.shape != (4, 2) or not np.isfinite(puntos).all():
+        raise ValueError("Se necesitan cuatro esquinas válidas.")
+
+    for x, y in puntos:
+        if not (0 <= x < ancho and 0 <= y < alto):
+            raise ValueError("Las esquinas deben estar dentro de la fotografía.")
+
+    if not cv.isContourConvex(puntos) or cv.contourArea(puntos) < ancho * alto * 0.01:
+        raise ValueError("Las esquinas no forman un contorno válido.")
+
+    return puntos
+
+
 # Primera pantalla: Rutas de preparación y reconocimiento del folio
 @app.get("/")
 def inicio() -> FileResponse:
@@ -226,13 +291,24 @@ def inicio() -> FileResponse:
 
 
 @app.get("/api/equipo")
-def equipo():
-    if modo_cajas:
-        return {"equipo": "Solo cajas · transcripción manual"}
-    import torch
-    if torch.cuda.is_available():
-        return {"equipo": "Qwen2.5-VL-3B-Instruct · " + torch.cuda.get_device_name(0)}
-    return {"equipo": "CUDA no está disponible para cargar Qwen."}
+def equipo() -> dict:
+    """Indica el equipo disponible y si Qwen todavía tiene que cargarse."""
+
+    nombre = "Solo cajas · transcripción manual"
+    carga_pendiente = False
+
+    if not modo_cajas:
+        import torch
+
+        if torch.cuda.is_available():
+            nombre = "Qwen2.5-VL-3B-Instruct · " + torch.cuda.get_device_name(0)
+        else:
+            nombre = "CUDA no está disponible para cargar Qwen."
+
+        # El modelo se carga en el primer reconocimiento y se reutiliza después.
+        carga_pendiente = modelo is None
+
+    return {"equipo": nombre, "carga_pendiente": carga_pendiente}
 
 
 @app.post("/api/preparar")
@@ -278,7 +354,10 @@ def preparar(imagen: UploadFile = File(...)) -> dict:
     return {
         "id": documento.hex,
         "detectado": esquinas is not None,
-        "aviso": aviso
+        "aviso": aviso,
+        "esquinas": esquinas.tolist() if esquinas is not None else None,
+        "ancho_px": original.width,
+        "alto_px": original.height
     }
 
 
@@ -288,6 +367,44 @@ def contorno(documento: UUID):
     if not ruta.exists():
         raise HTTPException(404, "No se ha detectado el folio.")
     return FileResponse(ruta)
+
+
+@app.get("/api/{documento}/original")
+def fotografia_original(documento: UUID) -> FileResponse:
+    """Proporciona la fotografía original para ajustar el contorno."""
+
+    ruta = carpeta(documento) / "original.png"
+
+    return FileResponse(ruta)
+
+
+@app.post("/api/{documento}/contorno")
+def corregir_contorno(documento: UUID, esquinas: list = Body(...)):
+    """Repite el preprocesamiento con las esquinas indicadas manualmente."""
+
+    ruta = carpeta(documento)
+
+    with bloqueo_modelo:
+        if (ruta / "resumen.json").exists() or (ruta / "revision.json").exists():
+            raise HTTPException(409, "El documento ya ha sido reconocido.")
+
+        try:
+            original = abrir_imagen(ruta / "original.png")
+            puntos = validar_esquinas(esquinas, original.width, original.height)
+
+            recta, puntos = prepocesamiento(original, esquinas=puntos)
+            marco = dibujar_marco(original, puntos)
+
+            recta.save(ruta / "revision.png")
+            marco.save(ruta / "contorno.jpg")
+
+        except (ValueError, TypeError, RuntimeError, cv.error) as error:
+            raise HTTPException(422, f"No se ha podido corregir el contorno. {error}") from error
+
+        except OSError as error:
+            raise HTTPException(500, "No se han podido guardar las imágenes.") from error
+
+    return {"esquinas": puntos.tolist()}
 
 
 @app.post("/api/{documento}/reconocer")
@@ -329,7 +446,16 @@ def reconocer(documento: UUID) -> dict:
 
                         # Se carga el modelo una sola vez y se reutiliza.
                         if modelo is None:
-                            modelo, procesador = cargar_modelo()
+                            aviso = comprobar_requisitos_qwen(MODELO_ID)
+
+                            if aviso:
+                                raise HTTPException(503, aviso)
+
+                            try:
+                                modelo, procesador = cargar_modelo()
+
+                            except OSError as error:
+                                raise HTTPException(503, f"No se ha podido cargar el modelo. Puede que la descarga esté incompleta. {error}") from error
 
                         lineas, pico = reconocer_folio(recta, modelo, procesador)
 
@@ -352,16 +478,26 @@ def reconocer(documento: UUID) -> dict:
                         raise ValueError("Se ha obtenido una línea no válida.")
 
                     validar_caja(linea.get("bbox_2d"), ancho, alto)
-                
-                guardar_json(lineas, ruta / "revision.json")
-                guardar_json(datos, resumen)
+
+                with bloqueo_revision:
+                    # Se conserva la revisión anterior antes de guardar un nuevo reconocimiento.
+                    revision = ruta / "revision_revisado.json"
+
+                    if revision.exists():
+                        copia = ruta / f"revision_anterior_{uuid4().hex}.json"
+                        revision.rename(copia)
+
+                    # Se invalida la exportación anterior.
+                    (ruta / "ultima_salida.txt").unlink(missing_ok=True)
+
+                    guardar_json(lineas, ruta / "revision.json")
+                    guardar_json(datos, resumen)
 
             except ValueError as error:
                 raise HTTPException(422, str(error)) from error
 
             except (RuntimeError, ImportError) as error:
-                raise HTTPException(503, f"No se ha completado el reconocimiento. {error}") from error
-
+                raise HTTPException(503, mensaje_fallo_qwen(error)) from error
             except OSError as error:
                 raise HTTPException(500, f"No se han podido leer o guardar los datos del reconocimiento. {error}") from error
 
@@ -399,6 +535,16 @@ def imagen_revision(documento: UUID):
     return FileResponse(ruta / "revision.png")
 
 
+def obtener_exportacion(ruta: Path) -> Path | None:
+    """Localiza la última exportación si el archivo sigue disponible."""
+    registro = ruta / "ultima_salida.txt"
+    if not registro.is_file():
+        return None
+
+    archivo = ruta / registro.read_text(encoding="utf-8")
+    return archivo if archivo.is_file() else None
+
+
 @app.get("/documentos/{documento}/datos")
 def datos(documento: UUID) -> dict:
     """Obtiene los datos necesarios para mostrar el editor."""
@@ -412,6 +558,7 @@ def datos(documento: UUID) -> dict:
         )
 
         contenido["formatos"] = list(EXPORTADORES)
+        contenido["exportacion_disponible"] = obtener_exportacion(ruta) is not None
 
     return contenido
 
@@ -438,6 +585,10 @@ def editar(documento: UUID, accion: str, peticion: dict) -> dict | JSONResponse:
             contenido = actualizar_bloques(
                 contenido, peticion.get("bloques")
             )
+
+            # Se aplican las opciones de formato elegidas en el editor.
+            if "configuracion" in peticion:
+                actualizar_formato(contenido, peticion["configuracion"])
 
             guardar_revision(contenido, revision)
 
@@ -466,15 +617,9 @@ def descargar(documento: UUID) -> FileResponse:
     ruta = carpeta(documento)
 
     with bloqueo_revision:
-        registro = ruta / "ultima_salida.txt"
-
-        if not registro.exists():
+        archivo = obtener_exportacion(ruta)
+        if archivo is None:
             raise HTTPException(404, "Primero exporta el documento.")
-
-        archivo = ruta / registro.read_text(encoding="utf-8")
-
-        if not archivo.is_file():
-            raise HTTPException(404, "No se encuentra el archivo exportado.")
 
         respuesta = FileResponse(archivo, filename=archivo.name)
 
