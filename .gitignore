@@ -225,3 +225,9 @@ __marimo__/
 
 # Modelos y archivos pesados
 *.safetensors
+
+# Imagenes generadas durante el preprocesamiento
+/imagenes_preprocesadas/
+
+# Script de pruebas de reconocimiento
+/folio2doc/reconocimiento/main_qwen.py
