@@ -1,7 +1,7 @@
-
 # Reconocimiento con Qwen2.5-VL
-torch==2.8.0
-torchvision==0.23.0
+# PyTorch y torchvision se instalan desde https://download.pytorch.org/whl/cu128.
+torch==2.8.0+cu128
+torchvision==0.23.0+cu128
 transformers==4.57.6
 accelerate==1.15.0
 bitsandbytes==0.50.2
@@ -13,9 +13,9 @@ Pillow==12.3.0
 numpy==2.4.6
 
 # Interfaz web y exportación de documentos
-fastapi>=0.110
-uvicorn>=0.29
-python-multipart>=0.0.9
-odfpy>=1.4
-python-docx>=1.2.0
+fastapi==0.162.4
+uvicorn==0.54.0
+python-multipart==0.0.33
+odfpy==1.4.1
+python-docx==1.2.0
 reportlab==5.0.1

@@ -65,21 +65,28 @@ flowchart TD
 
 ## Instalación
 
-Se recomienda utilizar un entorno virtual independiente. Con Conda:
+Requisitos previos:
+
+- Conda instalado y disponible en la terminal.
+- Python 3.11, configurado automáticamente en el entorno por el instalador.
+- GPU NVIDIA compatible con CUDA 12.8 y bfloat16.
+- Conexión a Internet durante la primera instalación.
+- Espacio suficiente en disco para las dependencias y el modelo Qwen.
+
+Desde la raíz del repositorio, ejecutar:
 
 ```bash
-conda create -n proyecto_vision python=3.11
-conda activate proyecto_vision
-python -m pip install -r requirements.txt
+python instalar.py
 ```
 
-Para ejecutar el reconocimiento mediante Qwen en modo local, es necesario disponer de una GPU compatible con CUDA, una instalación de PyTorch compatible y los archivos del modelo.
+El instalador crea el entorno Conda `EXPVision`, instala las dependencias y descarga Qwen2.5-VL-3B-Instruct o reutiliza los archivos disponibles en la caché local de Hugging Face.
 
 ## Ejecución
 
 Desde la raíz del repositorio:
 
 ```bash
+conda activate EXPVision
 python -m folio2doc.main
 ```
 
