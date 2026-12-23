@@ -1,5 +1,6 @@
 // Cada carga recibe su identificador, incluso si se repite el nombre del archivo.
 const elemento = id => document.getElementById(id);
+
 let documentoId;
 let carga = 0;
 let fotoLocal;
@@ -101,11 +102,13 @@ function mostrarVista() {
     elemento("contorno").hidden = !preparada || !contorno || ajustando || error;
     elemento("rectificada").hidden = !preparada || contorno || error;
     elemento("error-vista").hidden = !error;
+    
     if (error) {
         elemento("mensaje-vista").textContent = contorno
             ? "No se pudo cargar el contorno."
             : "No se pudo cargar el folio rectificado.";
     }
+    
     elemento("ajuste").toggleAttribute("hidden", !ajustando);
     elemento("ajustar").hidden = !preparada || !contorno || ajustando;
     elemento("aplicar").hidden = !ajustando;
@@ -161,11 +164,13 @@ function bloquearCarga(bloqueada) {
 
 async function preparar(archivo) {
     if (!archivo || leyendo || aplicando) return;
+    
     ajustando = false;
     esquinaActiva = null;
     vista = "contorno";
     const turno = ++carga;
     documentoId = null;
+    
     elemento("leer").disabled = true;
     elemento("texto-leer").textContent = "Reconocer líneas";
     elemento("revisar").hidden = true;
@@ -173,16 +178,22 @@ async function preparar(archivo) {
     elemento("espera").textContent = "Buscando las esquinas…";
     elemento("espera").dataset.estado = "procesando";
     elemento("estado").textContent = "";
+    
     delete elemento("estado").dataset.estado;
+    
     if (fotoLocal) URL.revokeObjectURL(fotoLocal);
+    
     fotoLocal = URL.createObjectURL(archivo);
+    
     elemento("foto").src = fotoLocal;
     elemento("nombre-foto").textContent = archivo.name;
     elemento("nombre-foto").title = archivo.name;
     elemento("dimensiones-foto").textContent = "";
     mostrarFoto(true);
+    
     const formulario = new FormData();
     formulario.append("imagen", archivo);
+    
     try {
         const datos = await respuestaJSON(await fetch("/api/preparar", {method:"POST", body:formulario}));
         if (turno !== carga) return;
@@ -202,7 +213,9 @@ async function preparar(archivo) {
             elemento("texto-leer").textContent = "Reconocer foto completa";
             elemento("estado").textContent = datos.aviso;
         }
+
         elemento("leer").disabled = false;
+    
     } catch (error) {
         if (turno === carga) {
             mostrarFoto(false);
@@ -339,20 +352,25 @@ elemento("archivo").onchange = evento => {
     evento.target.value = "";
     preparar(archivo);
 };
+
 const zona = elemento("zona");
+
 zona.ondragover = evento => {
     evento.preventDefault();
     evento.dataTransfer.dropEffect = leyendo || aplicando ? "none" : "copy";
     if (!leyendo && !aplicando) zona.classList.add("activa");
 };
+
 zona.ondragleave = evento => {
     if (!zona.contains(evento.relatedTarget)) zona.classList.remove("activa");
 };
+
 zona.ondrop = evento => {
     evento.preventDefault();
     zona.classList.remove("activa");
     preparar(evento.dataTransfer.files[0]);
 };
+
 elemento("leer").onclick = async () => {
     leyendo = true;
     mostrarVista();
@@ -416,7 +434,7 @@ function actualizarMensajeReconocimiento() {
 function actualizarCarga() {
     return fetch("/api/equipo").then(respuestaJSON).then(datos => {
         cargaPendiente = datos.carga_pendiente;
-        // El contrato de /api/equipo identifica el modo solo cajas mediante esta etiqueta.
+        // Se comprueba si está activado el modo solo cajas.
         soloCajas = datos.equipo === "Solo cajas · transcripción manual";
         if (leyendo) actualizarMensajeReconocimiento();
         return datos;
@@ -444,10 +462,14 @@ elemento("como-funciona").addEventListener("click", async evento => {
 
     try {
         const respuesta = await fetch(enlace.href);
+
         if (!respuesta.ok) throw new Error();
+
         const pagina = new DOMParser().parseFromString(await respuesta.text(), "text/html");
         const etapas = pagina.querySelector(".etapas-flujo");
+
         if (!etapas) throw new Error();
+        
         contenido.appendChild(etapas);
         estado.hidden = true;
     } catch {

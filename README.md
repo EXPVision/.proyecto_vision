@@ -97,12 +97,15 @@ Abrir http://127.0.0.1:8000 en el navegador.
 ```bash
 python -m folio2doc.main --mock
 ```
+Este modo permite probar el editor mediante la detección de cajas y la transcripción manual.
 
 ### Revisión de un reconocimiento existente
 
 ```bash
 python -m folio2doc.main --json ruta/folio.json --imagen ruta/folio.png
 ```
+
+La dirección de acceso al documento se muestra en la terminal.
 
 Los dos modos de prueba utilizan el mismo editor y los mismos exportadores que el flujo principal.
 

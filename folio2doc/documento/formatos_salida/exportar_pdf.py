@@ -11,7 +11,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from folio2doc.documento.reconstruccion import TAMANO_NUMERO_PAGINA, debe_numerar_paginas, medidas_bloque
 
-# Fuentes que incluídas en el PDF (incluye negrita).
+# Fuentes utilizadas en el PDF y sus variantes en negrita.
 FUENTES_PDF = {
     "Times New Roman": ("Times-Roman", "Times-Bold"),
     "Arial": ("Helvetica", "Helvetica-Bold"),
@@ -27,7 +27,7 @@ ALINEACIONES = {
 
 ALTO_LINEA_BASE = 1.15
 
-# Se dibujan los símbolos no incluídos en PDF con ZapfDingbats (fuente de símbolos).
+# Se dibujan los símbolos no incluidos en PDF con ZapfDingbats (fuente de símbolos).
 SIMBOLOS_LISTA = ("★", "✓", "→")
 
 

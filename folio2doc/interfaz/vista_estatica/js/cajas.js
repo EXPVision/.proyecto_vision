@@ -94,7 +94,7 @@ function agregarCaja(evento) {
         return;
     }
 
-    // Las coordenadas de pantalla se convierten a píxeles de la foto original.
+    // Las coordenadas de pantalla se convierten a píxeles del folio preprocesado.
     const x = Math.round((evento.clientX - rectangulo.left) / rectangulo.width * anchoImagen);
     const y = Math.round((evento.clientY - rectangulo.top) / rectangulo.height * altoImagen);
     const x1 = Math.min(anchoImagen - 1, Math.max(0, x));
@@ -126,13 +126,16 @@ function agregarCaja(evento) {
     actualizarVisibilidad();
     mostrarRegion(contenedor);
     marcarCambios();
+
     const movimientoReducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    
     contenedor.scrollIntoView({ block: "center", behavior: movimientoReducido ? "instant" : "smooth" });
     contenedor.querySelector(".contenido").focus({preventScroll: true});
 }
 
 function mostrarRegion(elemento) {
     if (bloqueSeleccionado === elemento) return;
+
     seleccionarBloque(elemento);
     actualizarMarco();
 }
@@ -140,10 +143,12 @@ function mostrarRegion(elemento) {
 function regionBloque(bloque, unidos, cajasPorLinea) {
     const fragmentos = [bloque, ...(unidos.get(bloque.id_bloque) ?? [])];
     const regiones = fragmentos.map(fragmento => fragmento.bbox_px).filter(Array.isArray);
+    
     if (fragmentos.length > 1) {
         const lineasSinCaja = new Set(
             fragmentos.filter(fragmento => !fragmento.bbox_px).flatMap(fragmento => fragmento.lineas_ids)
         );
+        
         for (const id of lineasSinCaja) {
             const caja = cajasPorLinea.get(id);
             if (caja) regiones.push(caja);
@@ -173,6 +178,7 @@ function actualizarRegiones() {
     svg.setAttribute("viewBox", `0 0 ${ancho} ${alto}`);
 
     const unidos = new Map();
+    
     for (const bloque of documento.bloques) {
         if (!bloque.unido_a) continue;
         if (!unidos.has(bloque.unido_a)) unidos.set(bloque.unido_a, []);
@@ -181,6 +187,7 @@ function actualizarRegiones() {
 
     const cajasPorLinea = new Map(documento.lineas.map(linea => [linea.id, linea.bbox_px]));
     regionesPorBloque.clear();
+    
     for (const bloque of documento.bloques) {
         if (bloque.unido_a) continue;
         const region = regionBloque(bloque, unidos, cajasPorLinea);
@@ -195,18 +202,24 @@ function actualizarMarco() {
     const marco = document.getElementById("marco");
     const region = regionesPorBloque.get(bloqueSeleccionado?.bloqueDatos.id_bloque);
     marco.toggleAttribute("hidden", !region);
+    
     if (region) colocarRegion(marco, region);
 }
 
 function dibujarCajasActivas() {
     const generales = document.getElementById("cajas-activas");
+    
     if (!documento || generales.hasAttribute("hidden")) return;
 
     const regiones = document.createDocumentFragment();
+    
     for (const bloque of documento.bloques) {
         if (bloque.eliminado) continue;
+        
         const caja = regionesPorBloque.get(bloque.id_bloque);
+        
         if (!caja) continue;
+        
         const rectangulo = document.createElementNS(generales.namespaceURI, "rect");
         colocarRegion(rectangulo, caja);
         regiones.appendChild(rectangulo);
@@ -242,10 +255,12 @@ function crearAjustesCaja(bloque, contenedor) {
 
         for (const campo of campos) {
             const numero = Number(campo.value);
+
             if (!Number.isFinite(numero)) {
                 indicarEstado("Las coordenadas deben ser números.");
                 return;
             }
+            
             valores.push(Math.round(numero));
         }
 

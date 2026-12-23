@@ -82,11 +82,14 @@ def exportar_html(documento: dict, ruta_salida: str | Path) -> Path:
         texto = escape(bloque["texto"])
         tipo = bloque["tipo"]
         grupo = bloque.get("grupo_lista")
+        
         if grupo != grupo_actual:
             if etiqueta_lista is not None:
                 elementos.append(f"</{etiqueta_lista}>")
+            
             etiqueta_lista = None
             grupo_actual = grupo
+            
             if grupo is not None:
                 marcador = bloque["marcador_lista"]
                 etiqueta_lista = "ol" if marcador in ("numero", "letra") else "ul"

@@ -15,17 +15,24 @@ from folio2doc.documento.reconstruccion import FORMATO_BLOQUES, TAMANO_NUMERO_PA
 def crear_estilo_lista(marcador: str, sangria: float, estilo: dict):
     """Define el nivel único de una lista de Writer."""
     lista = ListStyle(name="Lista_" + marcador)
+    
     if marcador in ("numero", "letra"):
         formato, sufijo = ("1", ".") if marcador == "numero" else ("a", ")")
+    
         nivel = ListLevelStyleNumber(level=1, numformat=formato, numsuffix=sufijo, startvalue=1)
+    
     else:
         nivel = ListLevelStyleBullet(level=1, bulletchar=MARCADORES_FIJOS[marcador])
+    
     nivel.addElement(ListLevelProperties(
         spacebefore=f"{sangria:g}pt", minlabelwidth=f"{estilo['tamano_pt'] * ANCHO_MARCADOR_EM:g}pt"
     ))
+    
     fuente = "Segoe UI Symbol" if marcador in ("estrella", "flecha", "check") else estilo["fuente"]
+    
     nivel.addElement(TextProperties(fontfamily=fuente, fontsize=f"{estilo['tamano_pt']:g}pt"))
     lista.addElement(nivel)
+    
     return lista
 
 
@@ -55,7 +62,7 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
 
     maestra = MasterPage(name="Standard", pagelayoutname=disposicion)
 
-    # El número de página va en el pie, centrado.
+    # Se centra el número de página en el pie.
     if debe_numerar_paginas(estilo):
         espacio_pie = FooterStyle()
         espacio_pie.addElement(HeaderFooterProperties(minheight="5mm", margintop="3mm"))
@@ -91,7 +98,7 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
 
             nuevo = Style(name=nombre, family="paragraph")
 
-            # ODT escribe la negrita y el subrayado con palabras, no con True o False.
+            # Se convierten los valores booleanos en propiedades de estilo ODT.
             peso = "normal"
 
             if medidas["negrita"]:
@@ -115,8 +122,10 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
                 marginbottom=f"{medidas['abajo']:g}pt",
                 lineheight=f"{round(medidas['interlineado'] * 100)}%"
             )
+
             if tipo != "lista":
                 propiedades.setAttribute("marginleft", f"{medidas['sangria']:g}pt")
+            
             nuevo.addElement(propiedades)
 
             odt.automaticstyles.addElement(nuevo)
@@ -125,13 +134,13 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
     # Se añade el texto corregido al documento, en el orden de los bloques.
     estilos_lista = {}
     grupos = {}
+
     for bloque in documento["bloques"]:
         tipo = bloque["tipo"]
         separacion = bloque.get("separacion_antes", False)
         estilo_bloque = estilos.get((tipo, separacion), estilos["texto", False])
 
-        # H(): encabezado editable de Writer.
-        # P(): párrafo editable.
+        # Se utilizan encabezados para los títulos y subtítulos (H()), y párrafos (P()) para el resto.
         if tipo == "titulo":
             parrafo = H(outlinelevel=1, stylename=estilo_bloque)
 
@@ -143,19 +152,24 @@ def exportar_odt(documento: dict, ruta_salida: str | Path) -> Path:
 
         # Se conservan los saltos de línea, espacios y caracteres especiales.
         addTextToElement(parrafo, bloque["texto"])
+
         if tipo == "lista":
             marcador = bloque["marcador_lista"]
             grupo = bloque["grupo_lista"]
+            
             if marcador not in estilos_lista:
                 sangria = medidas_bloque("lista", False, estilo)["sangria"]
                 estilos_lista[marcador] = crear_estilo_lista(marcador, sangria, estilo)
                 odt.automaticstyles.addElement(estilos_lista[marcador])
+            
             if grupo not in grupos:
                 grupos[grupo] = List(stylename=estilos_lista[marcador], continuenumbering=False)
                 odt.text.addElement(grupos[grupo])
+            
             elemento = ListItem()
             elemento.addElement(parrafo)
             grupos[grupo].addElement(elemento)
+        
         else:
             odt.text.addElement(parrafo)
 

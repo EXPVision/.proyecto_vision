@@ -1,4 +1,4 @@
-"""Analiza la organización del texto reconocido en la fotografía."""
+"""Analiza la organización del texto reconocido en la imagen."""
 
 import re
 from statistics import median
@@ -311,7 +311,7 @@ def crear_bloques_linea(linea: dict, es_primera: bool, separacion_antes: bool, s
                 primero,
                 separado_antes,
                 separado_despues,
-                len(fragmentos) == 1,   # Ahora contiene un único fragmento
+                len(fragmentos) == 1,   # La caja contiene un único fragmento.
                 caja,
                 altura_tipica,
                 imagen
@@ -324,7 +324,7 @@ def crear_bloques_linea(linea: dict, es_primera: bool, separacion_antes: bool, s
                 indice_fragmento,
                 separado_antes,
                 sangria
-            ))  # Crear registro a todos los fragmentos juntándolos en un bloque
+            ))  # Se añaden los bloques correspondientes al fragmento.
 
     return bloques
 
@@ -342,7 +342,7 @@ def analizar_estructura(lineas: list, imagen=None) -> list:
 
         # Se calculan las referencias
         altura_tipica = calcular_altura_tipica(lineas)                      # Altura normal de una línea de texto (píxeles).
-        umbral = altura_tipica * SEPARACION_MINIMA_BLOQUES                  # Separación entre bloques.
+        umbral = altura_tipica * SEPARACION_MINIMA_BLOQUES                  # Umbral de separación entre líneas.
         x_minimo, ancho_contenido = calcular_extremos_horizontales(lineas)  # x_minimo: coordenada x más a la izquierda de todas las cajas.
                                                                             # ancho_contenido: el ancho total del área de texto.
 

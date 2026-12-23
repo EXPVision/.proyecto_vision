@@ -14,6 +14,7 @@ function unirConAnterior(contenedor) {
     const superior = anterior.bloqueDatos;
     const fragmentos = documento.bloques.filter(fragmento => fragmento.unido_a === bloque.id_bloque);
     const textoAnterior = superior.texto;
+    
     superior.texto = [superior.texto.trim(), bloque.texto.trim()].filter(Boolean).join(" ");
     superior.uniones ??= [];
     superior.uniones.push({
@@ -22,12 +23,14 @@ function unirConAnterior(contenedor) {
         texto_anterior: textoAnterior,
         texto_unido: superior.texto
     });
+    
     anterior.querySelector(".contenido").textContent = superior.texto;
     anterior.classList.toggle("sospechoso", superior.texto.includes("[ilegible]"));
 
     for (const fragmento of fragmentos) {
         fragmento.unido_a = superior.id_bloque;
     }
+    
     bloque.unido_a = superior.id_bloque;
     bloque.eliminado = true;
     contenedor.classList.add("eliminado");
@@ -40,15 +43,19 @@ function unirConAnterior(contenedor) {
 
 function costesEdicion(origen, destino) {
     let costes = Array.from({ length: destino.length + 1 }, (_, indice) => indice);
+    
     for (let i = 0; i < origen.length; i++) {
         let diagonal = costes[0]++;
+        
         for (let j = 0; j < destino.length; j++) {
             const anterior = costes[j + 1];
             costes[j + 1] = Math.min(anterior + 1, costes[j] + 1,
                 diagonal + (origen[i] === destino[j] ? 0 : 1));
             diagonal = anterior;
         }
+
     }
+
     return costes;
 }
 
@@ -62,46 +69,57 @@ function repartirTextoUnido(operacion, texto, textoAbsorbido) {
     }
 
     let inicio = 0;
+    
     while (inicio < frontera && original[inicio] === corregido[inicio]) {
         inicio++;
     }
+    
     let fin = 0;
+    
     while (fin < original.length - frontera && fin < corregido.length - inicio &&
            original[original.length - 1 - fin] === corregido[corregido.length - 1 - fin]) {
         fin++;
     }
+    
     const zona = corregido.slice(inicio, corregido.length - fin);
     const izquierda = original.slice(inicio, frontera);
     const derecha = original.slice(frontera, original.length - fin);
     const proporcion = izquierda.length / Math.max(1, izquierda.length + derecha.length);
     const estimado = proporcion * zona.length;
-    // Se acota el coste de alinear reescrituras extensas.
+    // Se limita el cálculo de la distancia de edición para textos largos.
     const alinear = original.length - inicio - fin > 0 &&
         zona.length * (izquierda.length + derecha.length) <= 4000000;
     const antes = alinear ? costesEdicion(izquierda, zona) : null;
     const despues = alinear ? costesEdicion(derecha.reverse(), zona.slice().reverse()) : null;
+    
     let mejorCoste = Infinity;
     let mejorDistancia = Infinity;
     let corte = 0;
+    
     for (let i = 0; i <= zona.length; i++) {
         const absoluto = inicio + i;
         const entrePalabras = absoluto === 0 || absoluto === corregido.length ||
             /\s/.test(corregido[absoluto - 1]) || /\s/.test(corregido[absoluto]);
         const coste = alinear ? antes[i] + despues[zona.length - i] : 0;
         const distancia = Math.abs(i - estimado);
+    
         if (entrePalabras && (coste < mejorCoste || (coste === mejorCoste && distancia < mejorDistancia))) {
             mejorCoste = coste;
             mejorDistancia = distancia;
             corte = i;
         }
+    
     }
+    
     const indice = inicio + (mejorCoste === Infinity ? Math.round(estimado) : corte);
+    
     return [corregido.slice(0, indice).join(""), corregido.slice(indice).join("")];
 }
 
 function deshacerUnion(contenedor) {
     const superior = contenedor.bloqueDatos;
     const operacion = superior.uniones?.at(-1);
+    
     if (!operacion || superior.eliminado) {
         return;
     }
@@ -109,6 +127,7 @@ function deshacerUnion(contenedor) {
     const anterior = [...contenedor.parentElement.children].find(
         elemento => elemento.bloqueDatos?.id_bloque === operacion.absorbido
     );
+    
     if (anterior?.bloqueDatos.unido_a !== superior.id_bloque) {
         return;
     }
@@ -120,8 +139,10 @@ function deshacerUnion(contenedor) {
     superior.texto = textoSuperior;
     restaurado.texto = textoRestaurado;
     restaurado.eliminado = false;
+    
     delete restaurado.unido_a;
     const fragmentos = new Set(operacion.fragmentos);
+    
     for (const fragmento of documento.bloques) {
         if (fragmentos.has(fragmento.id_bloque)) {
             fragmento.unido_a = restaurado.id_bloque;
@@ -238,9 +259,11 @@ function crearBloque(bloque, limpiarLista = true) {
     contenido.setAttribute("aria-keyshortcuts", "Alt+ArrowUp");
     contenido.setAttribute("aria-readonly", String(bloque.eliminado));
     contenido.contentEditable = "plaintext-only";
+    
     if (bloque.eliminado) {
         contenido.contentEditable = "false";
     }
+    
     contenido.spellcheck = false;
     contenido.textContent = bloque.texto;
     contenido.dataset.placeholder = bloque.creado_manualmente ? "Escribe aquí el texto nuevo…" : "Bloque vacío";
@@ -248,11 +271,13 @@ function crearBloque(bloque, limpiarLista = true) {
     contenido.addEventListener("focus", () => mostrarRegion(contenedor));
     contenedor.addEventListener("click", () => mostrarRegion(contenedor));
     contenido.addEventListener("keydown", evento => {
+    
         if (evento.altKey && evento.key === "ArrowUp") {
             evento.preventDefault();
             const primero = contenedor.herramientasBloque.querySelector("select:not(:disabled), button:not(:disabled):not([hidden])");
             primero?.focus();
         }
+    
     });
 
     if (bloque.texto.includes("[ilegible]")) {
@@ -275,21 +300,25 @@ function crearBloque(bloque, limpiarLista = true) {
     eliminar.type = "button";
     eliminar.className = "eliminar-bloque";
     eliminar.textContent = "Eliminar";
+    
     if (bloque.eliminado) {
         eliminar.textContent = "Restaurar";
     }
 
     eliminar.addEventListener("click", function (evento) {
         evento.stopPropagation();
+    
         if (bloque.unido_a) {
             return;
         }
+    
         bloque.eliminado = !bloque.eliminado;
         selector.disabled = bloque.eliminado;
         selectorMarcador.disabled = bloque.eliminado;
         separacion.disabled = bloque.eliminado;
         contenedor.classList.toggle("eliminado", bloque.eliminado);
         contenido.setAttribute("aria-readonly", String(bloque.eliminado));
+    
         if (ajustes) ajustes.hidden = bloque.eliminado;
 
         if (bloque.eliminado) {
@@ -301,7 +330,9 @@ function crearBloque(bloque, limpiarLista = true) {
         }
 
         actualizarVisibilidad();
+    
         if (contenedor.hidden) document.getElementById("mostrar-eliminados").focus();
+    
         marcarCambios();
     });
 
@@ -374,6 +405,7 @@ function crearBloque(bloque, limpiarLista = true) {
 
     // Solo las cajas añadidas a mano permiten ajustar sus coordenadas.
     const ajustes = bloque.creado_manualmente ? crearAjustesCaja(bloque, contenedor) : null;
+
     if (ajustes) {
         ajustes.hidden = bloque.eliminado;
         herramientas.appendChild(ajustes);

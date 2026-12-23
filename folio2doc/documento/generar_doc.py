@@ -61,6 +61,7 @@ def generar_documento(documento: dict, formato: str = "html", ruta_salida: str |
     # Se establece una ruta predeterminada cuando no se proporciona ninguna.
     if ruta_salida is None:
         ruta_salida = CARPETA_RESULTADOS / f"{NOMBRE_PREDETERMINADO}.{formato}"
+    
     else:
         ruta_salida = Path(ruta_salida)
 

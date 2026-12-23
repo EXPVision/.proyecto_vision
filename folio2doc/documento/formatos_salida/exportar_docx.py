@@ -12,7 +12,7 @@ from docx.oxml.ns import qn
 from folio2doc.documento.formato_listas import ANCHO_MARCADOR_EM, MARCADORES_FIJOS
 from folio2doc.documento.reconstruccion import TAMANO_NUMERO_PAGINA, debe_numerar_paginas, medidas_bloque
 
-# La tabla de medidas guarda la alineación como texto; aquí se pasa al valor de Word.
+# Correspondencia entre las alineaciones del documento y las de Word.
 ALINEACIONES = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
     "right": WD_ALIGN_PARAGRAPH.RIGHT,
@@ -21,7 +21,7 @@ ALINEACIONES = {
 
 
 def anadir_campo(parrafo, tipo: str, texto: str = "") -> None:
-    """Añade un trozo de un campo de Word (el número de página es un campo que Word actualiza solo)."""
+    """Añade una marca o instrucción XML de un campo de Word."""
 
     fragmento = parrafo.add_run()
 
@@ -38,7 +38,7 @@ def anadir_campo(parrafo, tipo: str, texto: str = "") -> None:
 
 
 def anadir_numero_pagina(seccion, estilo: dict) -> None:
-    """Escribe el número de página abajo y centrado, en el pie de página."""
+    """Inserta el número de página centrado en el pie de página."""
 
     parrafo = seccion.footer.paragraphs[0]
     parrafo.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -59,17 +59,20 @@ def anadir_numero_pagina(seccion, estilo: dict) -> None:
 
 
 def crear_nivel_lista(numeracion, marcador: str, sangria: float, estilo: dict) -> int:
-    """Define el marcador y la sangría francesa de un nivel de Word."""
+    """Define el marcador y la sangría de un nivel de Word."""
     identificador = max((int(n.get(qn("w:abstractNumId")))
                          for n in numeracion.findall(qn("w:abstractNum"))), default=-1) + 1
     formato, texto = {
         "numero": ("decimal", "%1."),
         "letra": ("lowerLetter", "%1)")
     }.get(marcador, ("bullet", MARCADORES_FIJOS.get(marcador)))
+    
     definicion = OxmlElement("w:abstractNum")
     definicion.set(qn("w:abstractNumId"), str(identificador))
+    
     nivel = OxmlElement("w:lvl")
     nivel.set(qn("w:ilvl"), "0")
+
     for etiqueta, valor in (("start", "1"), ("numFmt", formato), ("suff", "tab"),
                             ("lvlText", texto), ("lvlJc", "left")):
         nodo = OxmlElement("w:" + etiqueta)
@@ -79,27 +82,35 @@ def crear_nivel_lista(numeracion, marcador: str, sangria: float, estilo: dict) -
     ancho = Pt(estilo["tamano_pt"] * ANCHO_MARCADOR_EM).twips
     izquierda = Pt(sangria).twips + ancho
     propiedades = OxmlElement("w:pPr")
+    
     tabs = OxmlElement("w:tabs")
     tab = OxmlElement("w:tab")
     tab.set(qn("w:val"), "num")
     tab.set(qn("w:pos"), str(izquierda))
     tabs.append(tab)
+    
     propiedades.append(tabs)
+    
     indentacion = OxmlElement("w:ind")
     indentacion.set(qn("w:left"), str(izquierda))
     indentacion.set(qn("w:hanging"), str(ancho))
+    
     propiedades.append(indentacion)
     nivel.append(propiedades)
 
     propiedades_texto = OxmlElement("w:rPr")
+    
     fuentes = OxmlElement("w:rFonts")
     fuente = "Segoe UI Symbol" if marcador in ("estrella", "flecha", "check") else estilo["fuente"]
+    
     for atributo in ("ascii", "hAnsi", "eastAsia", "cs"):
         fuentes.set(qn("w:" + atributo), fuente)
+    
     propiedades_texto.append(fuentes)
     nivel.append(propiedades_texto)
     definicion.append(nivel)
     numeracion.insert_element_before(definicion, "w:num", "w:numIdMacAtCleanup")
+    
     return identificador
 
 
@@ -126,13 +137,14 @@ def exportar_docx(documento: dict, ruta_salida: str | Path) -> Path:
     seccion.left_margin = margen
     seccion.right_margin = margen
 
-    # Añadir el estilo a la paginación.
+    # Se añade la numeración de páginas.
     if debe_numerar_paginas(estilo):
         anadir_numero_pagina(seccion, estilo)
 
     numeracion = word.part.numbering_part.element
     niveles = {}
     grupos = {}
+
     # Se añade el texto corregido manteniendo el orden de los bloques.
     for bloque in documento["bloques"]:
         tipo = bloque["tipo"]
@@ -151,6 +163,7 @@ def exportar_docx(documento: dict, ruta_salida: str | Path) -> Path:
 
         # Se configura la posición y separación del párrafo.
         parrafo.alignment = ALINEACIONES[medidas["alineacion"]]
+        
         formato = parrafo.paragraph_format
         formato.space_before = Pt(medidas["arriba"])
         formato.space_after = Pt(medidas["abajo"])
@@ -158,18 +171,23 @@ def exportar_docx(documento: dict, ruta_salida: str | Path) -> Path:
         formato.right_indent = Pt(0)
         formato.first_line_indent = Pt(0)
         formato.line_spacing = medidas["interlineado"]
+
         if tipo == "lista":
             marcador = bloque["marcador_lista"]
             grupo = bloque["grupo_lista"]
+
             if marcador not in niveles:
                 niveles[marcador] = crear_nivel_lista(numeracion, marcador, medidas["sangria"], estilo)
+            
             if grupo not in grupos:
                 numero = numeracion.add_num(niveles[marcador])
                 numero.add_lvlOverride(0).add_startOverride(1)
                 grupos[grupo] = numero.numId
+            
             propiedades_lista = parrafo._p.get_or_add_pPr().get_or_add_numPr()
             propiedades_lista.get_or_add_ilvl().val = 0
             propiedades_lista.get_or_add_numId().val = grupos[grupo]
+            
             formato.left_indent = None
             formato.first_line_indent = None
 

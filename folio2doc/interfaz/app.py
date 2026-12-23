@@ -189,7 +189,7 @@ def cargar_revision(ruta: Path) -> tuple[dict, Path]:
 
     documento, _, revision = preparar_documento(ruta / "revision.json", ruta / "revision.png", ruta)
 
-    # En la prueba sin Qwen se admite escribir en cada caja detectada.
+    # En el modo solo cajas se permite introducir el texto manualmente..
     if not revision.exists() and not documento["bloques"]:
         documento = crear_bloques_vacios(documento)
 
@@ -228,7 +228,7 @@ def comprobar_reconocimiento(ruta: Path) -> dict:
 
 
 def comprobar_requisitos_qwen(modelo_id: str) -> str:
-    """Devuelve un aviso si el equipo no puede cargar Qwen, o un texto vacío si todo está listo."""
+    """Comprueba la disponibilidad de CUDA y del modelo descargado."""
 
     import torch
     from huggingface_hub import snapshot_download
@@ -257,7 +257,7 @@ def mensaje_fallo_qwen(error: Exception) -> str:
     if isinstance(error, ImportError):
         mensaje = f"Falta una librería necesaria para ejecutar Qwen. {error}"
 
-    # PyTorch no tiene un error propio para esto: lo avisa dentro del texto del error.
+    # Se comprueba si el mensaje indica falta de memoria gráfica.
     if "out of memory" in str(error).lower():
         mensaje = "La GPU no tiene memoria suficiente para Qwen. Cierra otros programas que la usen e inténtalo de nuevo."
 
@@ -331,7 +331,7 @@ def preparar(imagen: UploadFile = File(...)) -> dict:
         ruta.mkdir(parents=True)
         original.save(ruta / "original.png")
 
-        # Se utilizan las dos funciones públicas del preprocesamiento del compañero.
+        # Se preprocesa la fotografía y se dibuja el contorno detectado.
         recta, esquinas = prepocesamiento(original)
         marco = dibujar_marco(original, esquinas)
 
@@ -364,8 +364,10 @@ def preparar(imagen: UploadFile = File(...)) -> dict:
 @app.get("/api/{documento}/contorno")
 def contorno(documento: UUID):
     ruta = carpeta(documento) / "contorno.jpg"
+    
     if not ruta.exists():
         raise HTTPException(404, "No se ha detectado el folio.")
+    
     return FileResponse(ruta)
 
 
@@ -383,6 +385,7 @@ def fotografia_rectificada(documento: UUID) -> FileResponse:
     """Proporciona el folio rectificado durante la preparación."""
 
     ruta = carpeta(documento) / "revision.png"
+    
     if not ruta.is_file():
         raise HTTPException(404, "El folio rectificado no está disponible.")
 
@@ -509,6 +512,7 @@ def reconocer(documento: UUID) -> dict:
 
             except (RuntimeError, ImportError) as error:
                 raise HTTPException(503, mensaje_fallo_qwen(error)) from error
+            
             except OSError as error:
                 raise HTTPException(500, f"No se han podido leer o guardar los datos del reconocimiento. {error}") from error
 
@@ -549,10 +553,12 @@ def imagen_revision(documento: UUID):
 def obtener_exportacion(ruta: Path) -> Path | None:
     """Localiza la última exportación si el archivo sigue disponible."""
     registro = ruta / "ultima_salida.txt"
+    
     if not registro.is_file():
         return None
 
     archivo = ruta / registro.read_text(encoding="utf-8")
+    
     return archivo if archivo.is_file() else None
 
 
@@ -629,6 +635,7 @@ def descargar(documento: UUID) -> FileResponse:
 
     with bloqueo_revision:
         archivo = obtener_exportacion(ruta)
+        
         if archivo is None:
             raise HTTPException(404, "Primero exporta el documento.")
 

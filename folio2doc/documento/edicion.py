@@ -8,7 +8,11 @@ from folio2doc.documento.reconstruccion import TAMANOS_FOLIO, validar_caja
 from folio2doc.documento.formato_listas import ESTILOS_LISTA, detectar_marcador_lista
 
 # Tipos de bloques admitidos por el editor.
-TIPOS_BLOQUE = ("titulo", "subtitulo", "texto", "lista", "fecha")
+TIPOS_BLOQUE = ("titulo", 
+                "subtitulo", 
+                "texto", 
+                "lista", 
+                "fecha")
 
 # Límites de los datos recibidos desde el editor.
 MAX_BLOQUES = 2000
@@ -16,7 +20,9 @@ MAX_IDENTIFICADOR = 100
 MAX_TEXTO = 20000
 
 # Opciones de formato disponibles durante la edición.
-FUENTES_DISPONIBLES = ("Times New Roman", "Arial", "Courier New")
+FUENTES_DISPONIBLES = ("Times New Roman", 
+                       "Arial", 
+                       "Courier New")
 TAMANOS_LETRA = (10, 11, 12, 14, 16)
 
 
@@ -118,7 +124,7 @@ def modificar_bloque(bloque: dict, nuevo: dict, ancho: int, alto: int) -> dict:
     if cambio_texto or cambio_tipo or cambio_eliminacion or cambio_marcador or cambio_separacion or cambio_union:
         bloque["revisada"] = True
 
-    # Las cajas de Qwen siguen siendo inmutables.
+    # Solo se pueden modificar las coordenadas de las cajas añadidas manualmente.
     if bloque.get("creado_manualmente", False):
         caja = validar_caja(nuevo.get("bbox_px"), ancho, alto)
 
@@ -132,12 +138,16 @@ def modificar_bloque(bloque: dict, nuevo: dict, ancho: int, alto: int) -> dict:
     bloque["eliminado"] = nuevo["eliminado"]
     bloque["marcador_lista"] = nuevo["marcador_lista"]
     bloque["separacion_antes"] = nuevo["separacion_antes"]
+    
     if nuevo.get("unido_a") is not None:
         bloque["unido_a"] = nuevo["unido_a"]
+    
     else:
         bloque.pop("unido_a", None)
+    
     if nuevo["uniones"]:
         bloque["uniones"] = nuevo["uniones"]
+    
     else:
         bloque.pop("uniones", None)
 

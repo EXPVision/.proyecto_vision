@@ -12,6 +12,7 @@ function seleccionarBloque(contenedor) {
 
     const barra = document.getElementById("herramientas-bloque");
     barra.replaceChildren();
+    
     if (contenedor) {
         contenedor.classList.add("seleccionado");
         barra.appendChild(contenedor.herramientasBloque);
@@ -30,6 +31,7 @@ document.getElementById("herramientas-bloque").addEventListener("keydown", event
 function indicarEstado(mensaje, tipo = "") {
     const estado = document.getElementById("estado");
     estado.textContent = mensaje;
+    
     if (tipo) estado.dataset.estado = tipo;
     else delete estado.dataset.estado;
 }

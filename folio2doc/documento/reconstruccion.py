@@ -24,7 +24,7 @@ ESTILO_PREDETERMINADO = {
     "numerar_paginas": True
 }
 
-# Tamaño de letra del número de página (va abajo y centrado en cualquier formato).
+# Tamaño de letra del número de página.
 TAMANO_NUMERO_PAGINA = 10
 
 # Formato de cada tipo de bloque, en proporción al tamaño de letra base (1 = igual que el texto normal).
@@ -45,19 +45,19 @@ FORMATO_BLOQUES = {
               "negrita": False, "subrayado": False, "alineacion": "left", "interlineado": None}
 }
 
-# Espacio extra antes de un texto o una lista cuando se separó a mano en la revisión.
+# Espacio extra antes de un bloque de texto o lista con separación anterior.
 SEPARACION_EXTRA = 0.8
 TIPOS_CON_SEPARACION = ("texto", "lista")
 
 
 def debe_numerar_paginas(estilo: dict) -> bool:
-    """Indica si el documento lleva número de página (las revisiones antiguas no traen este dato)."""
+    """Indica si el documento lleva número de página."""
 
     return estilo.get("numerar_paginas", ESTILO_PREDETERMINADO["numerar_paginas"])
 
 
 def medidas_bloque(tipo: str, separacion: bool, estilo: dict) -> dict:
-    """Calcula en puntos las medidas de un bloque para que DOCX y ODT las apliquen igual."""
+    """Calcula las medidas de un bloque a partir de la configuración común del documento."""
 
     formato = FORMATO_BLOQUES.get(tipo, FORMATO_BLOQUES["texto"])
     base = estilo["tamano_pt"]

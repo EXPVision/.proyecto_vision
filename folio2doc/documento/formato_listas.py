@@ -3,11 +3,20 @@
 import re
 from copy import deepcopy
 
-ESTILOS_LISTA = ("guion", "punto", "estrella", "numero", "letra", "flecha", "check")
+ESTILOS_LISTA = ("guion", 
+                 "punto", 
+                 "estrella", 
+                 "numero", 
+                 "letra", 
+                 "flecha", 
+                 "check")
 ANCHO_MARCADOR_EM = 1.8
 MARCADORES_FIJOS = {
-    "guion": "-", "punto": "•", "estrella": "★",
-    "flecha": "→", "check": "✓"
+    "guion": "-", 
+    "punto": "•", 
+    "estrella": "★",
+    "flecha": "→", 
+    "check": "✓"
 }
 # Cada grupo tiene el mismo nombre que su estilo de lista.
 PATRON_MARCADOR = re.compile(
@@ -74,15 +83,16 @@ def preparar_listas(bloques: list, marcadores_texto: bool = False) -> list:
             if estilo not in ESTILOS_LISTA:
                 estilo = "guion"
 
-            # Se reinicia el contador si se cambia el estilo o si se empieza otro bloque.
+            # Se reinicia el contador al cambiar el estilo o comenzar otra lista.
             if estilo != estilo_anterior or copia.get("separacion_antes", False):
                 consecutivo = 0
                 grupo += 1
 
-            consecutivo += 1    # Y la nueva lista empieza a reiniciar su cuenta
+            consecutivo += 1    # Se incrementa el contador de la lista.
 
             if estilo == "numero":
                 marcador = str(consecutivo) + "."
+            
             elif estilo == "letra":
                 numero = consecutivo    # Convierte 1 en 'a', 2 en 'b' y así sucesivamente.
                 letras = ""
@@ -93,6 +103,7 @@ def preparar_listas(bloques: list, marcadores_texto: bool = False) -> list:
                     numero = numero // 26
 
                 marcador = letras + ")"
+            
             else:
                 marcador = MARCADORES_FIJOS[estilo]
 
@@ -101,6 +112,7 @@ def preparar_listas(bloques: list, marcadores_texto: bool = False) -> list:
             copia["marcador_lista"] = estilo
             copia["grupo_lista"] = grupo
             estilo_anterior = estilo
+        
         else:
             consecutivo = 0
             estilo_anterior = ""
